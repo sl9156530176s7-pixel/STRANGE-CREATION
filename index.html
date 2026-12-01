@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kalapur" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#060810" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="application-name" content="The Curse of Kalapur" />
+    <title>Strange Creation – Official Studio Website | Play The Curse of Kalapur</title>
+    <meta
+      name="description"
+      content="Official website of Strange Creation, founded by Soham Dnyaneshwar Lokhande. Discover, play, and install our flagship 3D Indian survival horror game The Curse of Kalapur as a free Progressive Web App."
+    />
+    <meta
+      name="keywords"
+      content="Strange Creation, The Curse of Kalapur, Soham Dnyaneshwar Lokhande, MR STRANGE 1229, Indian horror game studio, 3D survival horror game, Tatya Vinchu horror game, free browser horror PWA"
+    />
+    <meta name="author" content="Strange Creation – Soham Dnyaneshwar Lokhande" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/" />
+
+    <!-- Progressive Web App Manifest & Icons -->
+    <link rel="manifest" href="%BASE_URL%manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%icons/icon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="%BASE_URL%icons/icon-512x512.png" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="apple-touch-icon" sizes="152x152" href="%BASE_URL%icons/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <link rel="apple-touch-startup-image" href="%BASE_URL%icons/icon-512x512.png" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Strange Creation" />
+    <meta property="og:url" content="https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/" />
+    <meta property="og:title" content="Strange Creation – Official Studio | The Curse of Kalapur" />
+    <meta
+      property="og:description"
+      content="Explore Strange Creation's official horror catalog featuring The Curse of Kalapur. Watch the trailer, browse screenshots, and install the full 3D game free."
+    />
+    <meta property="og:image" content="https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/screenshots/poster-wide.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
+    <meta property="og:image:alt" content="Strange Creation presents The Curse of Kalapur" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Strange Creation – Official Studio | The Curse of Kalapur" />
+    <meta
+      name="twitter:description"
+      content="Visit Strange Creation to play and install The Curse of Kalapur, a 3D Indian survival horror escape game."
+    />
+    <meta name="twitter:image" content="https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/screenshots/poster-wide.jpg" />
+
+    <!-- Structured Schema.org Organization + VideoGame Metadata -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "Strange Creation",
+            "url": "https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/",
+            "founder": {
+              "@type": "Person",
+              "name": "Soham Dnyaneshwar Lokhande"
+            }
+          },
+          {
+            "@type": "VideoGame",
+            "name": "The Curse of Kalapur",
+            "url": "https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/",
+            "image": "https://sl9156530176s7-pixel.github.io/STRANGE-CREATION-installer/screenshots/poster-wide.jpg",
+            "description": "Survive Kalapur House, evade Tatya Vinchu and the roaming ghost, find refuge inside the Sacred Puja Shrine, and unlock three escape routes. Developed by Strange Creation.",
+            "genre": ["Survival Horror", "3D First-Person Escape", "Indie Horror"],
+            "gamePlatform": ["Web Browser", "Progressive Web App (PWA)", "Android", "iOS", "Desktop"],
+            "operatingSystem": "Android, iOS, Windows, macOS, Linux",
+            "applicationCategory": "GameApplication",
+            "softwareVersion": "2.8.0",
+            "author": {
+              "@type": "Organization",
+              "name": "Strange Creation",
+              "founder": {
+                "@type": "Person",
+                "name": "Soham Dnyaneshwar Lokhande"
+              }
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "availability": "https://schema.org/InStock"
+            }
+          }
+        ]
+      }
+    </script>
+
+    <!-- Fonts: Cinzel (Display Horror Serif), Plus Jakarta Sans (Body UI), JetBrains Mono (Technical Labels) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#060810] text-stone-100 antialiased selection:bg-red-700/60 selection:text-white">
+    <div id="root">
+      <div
+        id="kalapur-boot-fallback"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#060810;color:#e7e5e4;font-family:system-ui,-apple-system,sans-serif;"
+      >
+        <div style="font-size:11px;letter-spacing:0.25em;text-transform:uppercase;color:#ef4444;font-weight:700;margin-bottom:10px;">
+          Strange Creation
+        </div>
+        <h1 style="margin:0 0 8px;font-size:24px;font-weight:800;letter-spacing:0.06em;color:#ffffff;">
+          THE CURSE OF KALAPUR
+        </h1>
+        <p id="kalapur-boot-status" style="margin:0;font-size:13px;color:#a8a29e;max-width:420px;line-height:1.5;">
+          Loading studio &amp; 3D survival horror assets...
+        </p>
+        <div id="kalapur-boot-actions" style="display:none;margin-top:18px;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button
+            type="button"
+            onclick="if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){Promise.all(rs.map(function(r){return r.unregister();})).then(function(){if(window.caches){caches.keys().then(function(ks){Promise.all(ks.map(function(k){return caches.delete(k);})).finally(function(){window.location.reload();});});}else{window.location.reload();}});});}else{window.location.reload();}"
+            style="padding:10px 18px;border-radius:8px;border:1px solid #ef4444;background:#b91c1c;color:#fff;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;"
+          >
+            Reset Cache &amp; Reload
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        function showBootError(msg) {
+          var root = document.getElementById('root');
+          if (root && root.dataset.kalapurMounted === '1') return;
+          var statusEl = document.getElementById('kalapur-boot-status');
+          var actionsEl = document.getElementById('kalapur-boot-actions');
+          if (statusEl && msg) statusEl.textContent = msg;
+          if (actionsEl) actionsEl.style.display = 'flex';
+        }
+        window.addEventListener('error', function (ev) {
+          if (ev && ev.message) showBootError('Startup error: ' + ev.message);
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev && ev.reason;
+          var msg = reason && reason.message ? reason.message : String(reason || '');
+          if (msg) showBootError('Startup error: ' + msg);
+        });
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root || root.dataset.kalapurMounted !== '1') {
+            showBootError('Taking longer than expected or cached files may be outdated. Click Reset Cache & Reload.');
+          }
+        }, 7000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
