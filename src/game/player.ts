@@ -987,6 +987,86 @@ export class PlayerController {
         break;
       }
 
+      case 'alien_crystal': {
+        gameState.hasAlienCrystal = true;
+        item.collected = true;
+        item.action?.();
+        soundManager.playItemPickup();
+        gameState.setObjective('Insert the Cosmic Power Crystal into the Courtyard Alien UFO Tractor Pad!');
+        gameState.showSubtitle('Acquired Cosmic Power Crystal! Take it to the hovering Alien UFO Pad in the East Courtyard.');
+        gameState.notify();
+        break;
+      }
+
+      case 'alien_transmitter': {
+        gameState.hasAlienTransmitter = true;
+        item.collected = true;
+        item.action?.();
+        soundManager.playItemPickup();
+        gameState.setObjective('Beam the UFO Signal Transmitter at the Courtyard Alien UFO Pad!');
+        gameState.showSubtitle('Acquired UFO Signal Transmitter! Sync it with the Courtyard UFO Tractor Pad.');
+        gameState.notify();
+        break;
+      }
+
+      case 'alien_keycard': {
+        gameState.hasAlienKeycard = true;
+        item.collected = true;
+        item.action?.();
+        soundManager.playItemPickup();
+        gameState.setObjective('Swipe the Alien Bio-Keycard at the Courtyard UFO Tractor Pad to beam up!');
+        gameState.showSubtitle('Acquired Alien Bio-Keycard! Engage the Courtyard UFO Tractor Beam to escape Kalapur!');
+        gameState.notify();
+        break;
+      }
+
+      case 'escape_alien': {
+        if (!gameState.alienCrystalInstalled) {
+          if (gameState.hasAlienCrystal) {
+            gameState.alienCrystalInstalled = true;
+            soundManager.playBreakerRestore();
+            gameState.showSubtitle('ZAP! Cosmic Power Crystal locked in! The Alien UFO beam intensifies! Now beam the UFO Signal Transmitter.');
+            gameState.setObjective('UFO Pad powered! Activate the UFO Signal Transmitter and swipe Alien Bio-Keycard.');
+            gameState.notify();
+          } else {
+            gameState.showSubtitle('Alien UFO Tractor Pad needs energy! Search the haveli drawers for the Cosmic Power Crystal.');
+            soundManager.playCreepyThud(0.4);
+          }
+          return;
+        }
+
+        if (!gameState.alienSignalSent) {
+          if (gameState.hasAlienTransmitter) {
+            gameState.alienSignalSent = true;
+            soundManager.playTantricSealBreak();
+            gameState.showSubtitle('BEEP-ZING! Saucer locked onto your coordinates! Swipe the Alien Bio-Keycard to activate Tractor Beam!');
+            gameState.setObjective('UFO locked on! Swipe the Alien Bio-Keycard at the Courtyard UFO Pad to escape!');
+            gameState.notify();
+          } else {
+            gameState.showSubtitle('Saucer cannot lock beam yet! Find the UFO Signal Transmitter hidden inside drawers.');
+            soundManager.playCreepyThud(0.4);
+          }
+          return;
+        }
+
+        if (!gameState.hasAlienKeycard) {
+          gameState.showSubtitle('Tractor beam primed, but Alien Bio-Keycard is missing! Search drawers!');
+          soundManager.playCreepyThud(0.4);
+          return;
+        }
+
+        gameState.alienBeamActivated = true;
+        gameState.escapeRouteTaken = 'alien';
+        gameState.isVictory = true;
+        gameState.escapeTimeSeconds = Math.round((Date.now() - gameState.gameStartTime) / 1000);
+        soundManager.playAlienBeamEscape();
+        setTimeout(() => soundManager.playVictoryCelebration(), 750);
+        gameState.showSubtitle('WHOOOOSH! The Alien UFO Tractor Beam pulls you into the cosmos above Kalapur! YOU ESCAPED!');
+        window.dispatchEvent(new CustomEvent('kalapur:escaped'));
+        gameState.notify();
+        break;
+      }
+
       case 'escape_car': {
         if (!gameState.carFueled) {
           if (gameState.hasFuelCan) {

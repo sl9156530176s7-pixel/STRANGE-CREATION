@@ -620,24 +620,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
                 <div>
                   <h3 className="text-red-400 font-serif font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <Flame className="w-4 h-4" /> The Core Mission: Restore the Photo Frame
+                    <Flame className="w-4 h-4" /> 4 Ways to Escape Kalapur House
                   </h3>
                   <p className="text-stone-300 text-xs leading-relaxed">
-                    The Grand Exit Door in the Foyer has an empty cursed frame mount. The door cannot be opened until the
-                    sacred Ancestor Photo Frame is restored. Search the upper floors and enter the unsealed Mystic Sanctum,
-                    retrieve the frame, carry it back downstairs, attach it with <strong className="text-red-400">[E]</strong>, and escape!
+                    First restore the Ancestor Photo Frame to the Grand Foyer Exit Door (or use the Secret Library Passage to reach the Mystic Sanctum). Once outside, escape via the{' '}
+                    <strong className="text-red-400">Courtyard Iron Gate</strong>, the{' '}
+                    <strong className="text-red-400">Red Mumbai BEST Bus</strong> in the garage, the{' '}
+                    <strong className="text-teal-300">Underground Crypt River Boat</strong>, or beam aboard the{' '}
+                    <strong className="text-cyan-300">Hovering Courtyard Alien UFO</strong> using the Cosmic Crystal, Signal Transmitter, and Bio-Keycard!
                   </p>
                 </div>
 
                 <div>
                   <h3 className="text-red-400 font-serif font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <Eye className="w-4 h-4" /> The Kalapur Ghost
+                    <Eye className="w-4 h-4" /> Tatya Vinchu &amp; His Porcelain Doll Partner
                   </h3>
                   <ul className="text-xs text-stone-300 space-y-1.5 list-disc list-inside">
-                    <li>The ghost continuously patrols both floors and reacts to noise (sprinting footsteps).</li>
-                    <li>When your screen distorts and your heartbeat accelerates, the ghost is hunting nearby.</li>
-                    <li>Hide inside antique wardrobes or underneath charpai beds with <strong>[E]</strong> before she sees you!</li>
-                    <li>If the ghost sees you, sprint away, break line of sight, and hide immediately.</li>
+                    <li>Tatya and his possessed Porcelain Doll partner roam every room across all 4 floors (Crypt, Ground, Upper, and Attic).</li>
+                    <li>When your screen distorts and your heartbeat accelerates, one of them is hunting nearby — the Doll alerts Tatya if she spots you!</li>
+                    <li>Hide inside wardrobes or under beds with <strong>[E]</strong>, or take refuge inside the Ground Floor Puja Shrine.</li>
+                    <li>Use <strong>[Q]</strong> Brass Lotas to lure both villains away or <strong>[G]</strong> Sacred Vibhuti Ash to stun them for 9 seconds.</li>
                   </ul>
                 </div>
               </div>

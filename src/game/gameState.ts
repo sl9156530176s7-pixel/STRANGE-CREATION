@@ -31,7 +31,7 @@ export const DIARY_LORE: Record<string, DiaryEntry> = {
     id: 'diary1',
     title: 'The Zamindar\'s Final Journal',
     date: '14th October 1924',
-    text: 'The villagers whisper of a curse. Three ways out exist: restore the Ancestor Portrait & unchain the Front Gate, fuel & wire the Red Mumbai BEST Bus in the East Courtyard Garage, or descend beneath the Storage Wing to the Flooded River Crypt!',
+    text: 'The villagers whisper of a curse. Four ways out exist: restore the Ancestor Portrait & unchain the Front Gate, fuel & wire the Red Mumbai BEST Bus in the East Courtyard Garage, descend beneath the Storage Wing to the Flooded River Crypt, or charge the hovering Alien UFO Tractor Pad in the East Monsoon Courtyard!',
   },
   diary2: {
     id: 'diary2',
@@ -67,7 +67,7 @@ export const DIARY_LORE: Record<string, DiaryEntry> = {
     id: 'diary6',
     title: "Astrologer's Star Chart",
     date: 'Upper NE Wing (+1)',
-    text: 'An open stone arch links this NE Astrology Chamber straight into the Mystic Sanctum Altar, allowing hurried escapes from Tatya without descending to the Foyer.',
+    text: 'An open stone arch links this NE Astrology Chamber straight into the Mystic Sanctum Altar, allowing hurried escapes without descending to the Foyer. Note: My brass telescope spotted a glowing Alien Saucer hovering above the East Monsoon Courtyard — it awaits a Cosmic Power Crystal, UFO Signal Transmitter, and Alien Bio-Keycard!',
   },
 };
 
@@ -84,6 +84,12 @@ export interface SaveData {
   hasCarBattery?: boolean;
   hasCarKey?: boolean;
   hasBoatOars?: boolean;
+  hasAlienCrystal?: boolean;
+  hasAlienTransmitter?: boolean;
+  hasAlienKeycard?: boolean;
+  alienCrystalInstalled?: boolean;
+  alienSignalSent?: boolean;
+  alienBeamActivated?: boolean;
   carFueled?: boolean;
   carBatteryInstalled?: boolean;
   secretPassageOpen?: boolean;
@@ -205,7 +211,7 @@ export class GameStateManager {
   public cellarValveTurned = false;
   public cellarUnlocked = false;
 
-  // Escape Route 3: East Courtyard Garage 1954 Sedan Car
+  // Escape Route 3: East Courtyard Garage Red Mumbai BEST Bus
   public hasFuelCan = false;
   public hasCarBattery = false;
   public hasCarKey = false;
@@ -213,7 +219,15 @@ export class GameStateManager {
   public carBatteryInstalled = false;
   public carStarted = false;
 
-  public escapeRouteTaken: 'gate' | 'cellar' | 'car' | null = null;
+  // Escape Route 4: Courtyard Alien UFO Tractor Beam
+  public hasAlienCrystal = false;
+  public hasAlienTransmitter = false;
+  public hasAlienKeycard = false;
+  public alienCrystalInstalled = false;
+  public alienSignalSent = false;
+  public alienBeamActivated = false;
+
+  public escapeRouteTaken: 'gate' | 'cellar' | 'car' | 'alien' | null = null;
 
   // Equipment, Defense Stun, Decoys & Power Breaker
   public batteries = 2;
@@ -249,7 +263,7 @@ export class GameStateManager {
   public isTouchDevice = false;
 
   // Puzzle & World progression
-  public currentObjective = 'Escape via Front Gate, Red Mumbai Bus, or Underground River Boat. Check drawers & rooms!';
+  public currentObjective = 'Escape via Front Gate, Red Mumbai Bus, River Crypt Boat, or Courtyard UFO Beam!';
   public doorsUnlocked: Record<string, boolean> = {
     masterBedroom: false,
     attic: true,
@@ -351,6 +365,12 @@ export class GameStateManager {
       hasCarBattery: this.hasCarBattery,
       hasCarKey: this.hasCarKey,
       hasBoatOars: this.hasBoatOars,
+      hasAlienCrystal: this.hasAlienCrystal,
+      hasAlienTransmitter: this.hasAlienTransmitter,
+      hasAlienKeycard: this.hasAlienKeycard,
+      alienCrystalInstalled: this.alienCrystalInstalled,
+      alienSignalSent: this.alienSignalSent,
+      alienBeamActivated: this.alienBeamActivated,
       carFueled: this.carFueled,
       carBatteryInstalled: this.carBatteryInstalled,
       secretPassageOpen: this.secretPassageOpen,
@@ -400,6 +420,12 @@ export class GameStateManager {
       this.hasCarBattery = !!data.hasCarBattery;
       this.hasCarKey = !!data.hasCarKey;
       this.hasBoatOars = !!data.hasBoatOars;
+      this.hasAlienCrystal = !!data.hasAlienCrystal;
+      this.hasAlienTransmitter = !!data.hasAlienTransmitter;
+      this.hasAlienKeycard = !!data.hasAlienKeycard;
+      this.alienCrystalInstalled = !!data.alienCrystalInstalled;
+      this.alienSignalSent = !!data.alienSignalSent;
+      this.alienBeamActivated = !!data.alienBeamActivated;
       this.carFueled = !!data.carFueled;
       this.carBatteryInstalled = !!data.carBatteryInstalled;
       this.secretPassageOpen = !!data.secretPassageOpen;
@@ -500,6 +526,12 @@ export class GameStateManager {
     this.carFueled = false;
     this.carBatteryInstalled = false;
     this.carStarted = false;
+    this.hasAlienCrystal = false;
+    this.hasAlienTransmitter = false;
+    this.hasAlienKeycard = false;
+    this.alienCrystalInstalled = false;
+    this.alienSignalSent = false;
+    this.alienBeamActivated = false;
 
     this.cellarBarsPried = false;
     this.cellarSealBroken = false;
@@ -527,7 +559,7 @@ export class GameStateManager {
     this.isHiding = null;
     this.currentHidingId = null;
 
-    this.currentObjective = 'Day 1: Search the haveli for tools! 3 Escapes: Front Gate, Red Mumbai Bus, or River Crypt Boat.';
+    this.currentObjective = 'Day 1: Search drawers! 4 Escapes: Gate, Mumbai Bus, River Boat, or Alien UFO Beam.';
     this.framePlacedOnDoor = false;
     this.exitUnlocked = false;
     this.gateChainsCut = false;

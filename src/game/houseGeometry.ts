@@ -42,6 +42,7 @@ import {
   createMumbaiBusDestinationTexture,
   createMumbaiBusSideLiveryTexture,
   createMumbaiBusPlateTexture,
+  createAlienTechTexture,
 } from './textures';
 
 export type InteractiveType =
@@ -67,6 +68,10 @@ export type InteractiveType =
   | 'car_key'
   | 'escape_car'
   | 'escape_boat'
+  | 'alien_crystal'
+  | 'alien_transmitter'
+  | 'alien_keycard'
+  | 'escape_alien'
   | 'secret_bookcase'
   | 'breaker_box'
   | 'mirror_spook';
@@ -129,6 +134,9 @@ export interface HouseData {
   secretBookcaseMesh?: THREE.Group;
   mandalaMesh?: THREE.Mesh;
   glintRings?: THREE.Mesh[];
+  ufoGroup?: THREE.Group;
+  ufoBeamMesh?: THREE.Mesh;
+  ufoPadRingMesh?: THREE.Mesh;
   hemiLight?: THREE.HemisphereLight;
   moonLight?: THREE.DirectionalLight;
 }
@@ -1234,6 +1242,106 @@ export function buildKalapurHouse(): HouseData {
     prompt: 'Examine Ancient Well',
   });
 
+  // --- ESCAPE ROUTE 4: EAST COURTYARD ALIEN UFO & TRACTOR BEAM PAD (X=7.2, Z=24.5) ---
+  const alienTechTex = createAlienTechTexture();
+  const ufoPadMat = new THREE.MeshStandardMaterial({
+    map: alienTechTex,
+    emissiveMap: alienTechTex,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    metalness: 0.7,
+  });
+  const ufoHullMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.22,
+    metalness: 0.88,
+  });
+  const ufoDomeMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.9,
+    roughness: 0.12,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.82,
+  });
+
+  const ufoLandingBase = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.45, 0.14, 8), ufoPadMat);
+  ufoLandingBase.position.set(7.2, 0.07, 24.5);
+  root.add(ufoLandingBase);
+
+  const ufoPadRingMesh = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 1.85, 24),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+  );
+  ufoPadRingMesh.rotation.x = -Math.PI / 2;
+  ufoPadRingMesh.position.set(7.2, 0.16, 24.5);
+  root.add(ufoPadRingMesh);
+
+  const ufoConsolePedestal = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.15, 0.52), ufoHullMat);
+  ufoConsolePedestal.position.set(5.15, 0.575, 24.5);
+  const ufoConsoleScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.34), ufoPadMat);
+  ufoConsoleScreen.position.set(5.15, 1.18, 24.5);
+  ufoConsoleScreen.rotation.x = -Math.PI / 3;
+  ufoConsoleScreen.rotation.z = -Math.PI / 2;
+  root.add(ufoConsolePedestal, ufoConsoleScreen);
+  colliders.push(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(5.15, 0.6, 24.5), new THREE.Vector3(0.68, 1.2, 0.58)));
+
+  const ufoBeamMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.65, 5.1, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  ufoBeamMesh.position.set(7.2, 2.62, 24.5);
+  root.add(ufoBeamMesh);
+
+  const ufoGroup = new THREE.Group();
+  ufoGroup.position.set(7.2, 5.15, 24.5);
+  const ufoDisc = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.75, 0.52, 24), ufoHullMat);
+  const ufoBelly = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 1.25, 0.42, 24), ufoHullMat);
+  ufoBelly.position.y = -0.44;
+  const ufoEmitterRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.92, 0.08, 10, 24),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  ufoEmitterRing.rotation.x = Math.PI / 2;
+  ufoEmitterRing.position.y = -0.64;
+  const ufoTopDome = new THREE.Mesh(new THREE.SphereGeometry(1.18, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), ufoDomeMat);
+  ufoTopDome.position.y = 0.24;
+  ufoGroup.add(ufoDisc, ufoBelly, ufoEmitterRing, ufoTopDome);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rimOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 8, 8),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22d3ee : 0x34d399 })
+    );
+    rimOrb.position.set(Math.cos(a) * 2.48, -0.1, Math.sin(a) * 2.48);
+    ufoGroup.add(rimOrb);
+  }
+  root.add(ufoGroup);
+
+  const ufoPadLight = new THREE.PointLight(0x22d3ee, 1.55, 12, 1.5);
+  ufoPadLight.position.set(7.2, 1.4, 24.5);
+  ufoPadLight.userData.baseIntensity = 1.55;
+  root.add(ufoPadLight);
+  flickerLights.push(ufoPadLight);
+
+  interactives.push({
+    id: 'escape-alien-ufo',
+    type: 'escape_alien',
+    name: 'Alien UFO Tractor Pad',
+    position: new THREE.Vector3(6.6, 1.1, 24.5),
+    mesh: ufoLandingBase,
+    prompt: 'Inspect Alien UFO Pad [E]',
+  });
+
   // Final Fortified Iron Escape Gate (X=0, Z=31)
   const gateGroup = new THREE.Group();
   gateGroup.position.set(0, 0, 31);
@@ -2283,6 +2391,54 @@ export function buildKalapurHouse(): HouseData {
     carBatteryGroup.add(cap);
   }
 
+  // 10. Cosmic Power Crystal (Glowing cyan-emerald alien octo-crystal)
+  const alienCrystalGroup = new THREE.Group();
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.9,
+    roughness: 0.15,
+    metalness: 0.35,
+  });
+  const acCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), crystalMat);
+  acCore.scale.set(0.85, 0.55, 1.65);
+  acCore.position.set(0, 0.04, 0);
+  const acRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.011, 8, 16), steelMat);
+  acRing.rotation.x = Math.PI / 2;
+  acRing.position.set(0, 0.032, 0);
+  alienCrystalGroup.add(acCore, acRing);
+
+  // 11. UFO Signal Transmitter (Pocket alien dish beacon)
+  const alienTransmitterGroup = new THREE.Group();
+  const atBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.052, 0.18), rubberDarkMat);
+  atBody.position.set(0, 0.032, 0);
+  const atPlate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.12, 0.12),
+    new THREE.MeshBasicMaterial({ map: createAlienTechTexture() })
+  );
+  atPlate.rotation.x = -Math.PI / 2;
+  atPlate.position.set(0, 0.06, 0);
+  const atAntenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.11, 8), steelMat);
+  atAntenna.rotation.x = Math.PI / 2.2;
+  atAntenna.position.set(0.05, 0.05, -0.11);
+  const atTip = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+  atTip.position.set(0.05, 0.058, -0.165);
+  alienTransmitterGroup.add(atBody, atPlate, atAntenna, atTip);
+
+  // 12. Alien Bio-Keycard (Glowing holographic passkey)
+  const alienKeycardGroup = new THREE.Group();
+  const akCard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.016, 0.11),
+    new THREE.MeshStandardMaterial({
+      map: createAlienTechTexture(),
+      emissive: 0x10b981,
+      emissiveIntensity: 0.75,
+      roughness: 0.2,
+    })
+  );
+  akCard.position.set(0, 0.018, 0);
+  alienKeycardGroup.add(akCard);
+
   const guaranteedToolPool: Array<{ id: string; type: InteractiveType; name: string; mesh: THREE.Group }> = [
     { id: 'key-brass', type: 'key', name: 'Old Brass Key', mesh: brassKeyGroup },
     { id: 'key-attic', type: 'key', name: 'Sanctum Key', mesh: sanctumKeyGroup },
@@ -2293,9 +2449,12 @@ export function buildKalapurHouse(): HouseData {
     { id: 'tool-fuel-can', type: 'fuel_can', name: 'Fuel Jerrycan', mesh: fuelCanGroup },
     { id: 'tool-car-battery', type: 'car_battery', name: '12V Bus Battery', mesh: carBatteryGroup },
     { id: 'tool-car-key', type: 'car_key', name: 'Bus Ignition Key', mesh: carKeyGroup },
+    { id: 'tool-alien-crystal', type: 'alien_crystal', name: 'Cosmic Power Crystal', mesh: alienCrystalGroup },
+    { id: 'tool-alien-transmitter', type: 'alien_transmitter', name: 'UFO Signal Transmitter', mesh: alienTransmitterGroup },
+    { id: 'tool-alien-keycard', type: 'alien_keycard', name: 'Alien Bio-Keycard', mesh: alienKeycardGroup },
   ];
 
-  // Fisher-Yates shuffle across the 9 GUARANTEED-ACCESSIBLE containers (Zero Softlocks!)
+  // Fisher-Yates shuffle across 12 GUARANTEED-ACCESSIBLE containers (Zero Softlocks!)
   for (let i = guaranteedToolPool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [guaranteedToolPool[i], guaranteedToolPool[j]] = [guaranteedToolPool[j], guaranteedToolPool[i]];
@@ -2310,6 +2469,9 @@ export function buildKalapurHouse(): HouseData {
   createTableWithDrawer('crypt', 'Crypt Supply Chest', -8.5, -3.0, -10.5, 0, guaranteedToolPool[6]);
   createTableWithDrawer('library', 'Library Study Desk', -13, 4.5, -4, 0, guaranteedToolPool[7]);
   createTableWithDrawer('guest', 'Guest Nightstand', -12, 4.5, 4, Math.PI / 2, guaranteedToolPool[8]);
+  createTableWithDrawer('armoury', 'Armoury Supply Desk', -17.8, 0, -15.8, Math.PI / 2, guaranteedToolPool[9]);
+  createTableWithDrawer('study', 'Astrology Study Desk', 17.8, 4.5, -11.0, -Math.PI / 2, guaranteedToolPool[10]);
+  createTableWithDrawer('observatory', 'Attic Observatory Table', 0.5, 8.8, 5.8, Math.PI, guaranteedToolPool[11]);
 
   // Helper to build a realistic D-cell flashlight battery (Black casing + copper top + positive terminal nub)
   function buildRealFlashlightBattery(scale = 1.0): THREE.Group {
@@ -2750,71 +2912,98 @@ export function buildKalapurHouse(): HouseData {
   colliders.push(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(17.5, 0.6, 7.5), new THREE.Vector3(1.2, 1.2, 1.2)));
 
   // =========================================================================
-  // 11. MULTI-LEVEL VILLAIN PATROL WAYPOINTS (4 Vertical Tiers: Crypt, 1F, 2F & 3F Attic!)
+  // 11. OBSTACLE-VERIFIED MULTI-LEVEL PATROL WAYPOINTS (All 4 Tiers, Zero Furniture Collisions!)
   // =========================================================================
   const ghostWaypoints: THREE.Vector3[] = [
-    new THREE.Vector3(0, 4.5, -14),       // Mystic Sanctum Altar (2F)
-    new THREE.Vector3(-12.0, 4.5, -12.0), // Secret Library Archive (2F)
-    new THREE.Vector3(0, 4.5, -14),
-    new THREE.Vector3(6.0, 4.5, -14.0),   // Archway into NE Astrology Study (2F)
-    new THREE.Vector3(10.0, 4.5, -14.0),
-    new THREE.Vector3(14.0, 4.5, -17.0),  // Zamindar Astrology Study
-    new THREE.Vector3(12.0, 4.5, -10.5),
-    new THREE.Vector3(12.0, 4.5, -5.5),   // Doll Nursery (2F)
-    new THREE.Vector3(17.2, 4.5, -5.8),   // Upper Master Washroom (2F)
-    new THREE.Vector3(12.0, 4.5, 4.5),    // Master Bedroom (2F)
-    new THREE.Vector3(3.8, 4.5, 0.0),
-    new THREE.Vector3(0, 4.5, 2.0),
-    new THREE.Vector3(-3.8, 4.5, 6.5),    // Climb Up to 3F Attic Workshop!
-    new THREE.Vector3(-6.0, 4.5, 6.8),
-    new THREE.Vector3(-6.0, 8.8, 0.5),
-    new THREE.Vector3(-5.0, 8.8, -7.0),   // 3F Attic Doll Workshop
-    new THREE.Vector3(1.5, 8.8, -7.0),    // Through Seance Parlor Door
-    new THREE.Vector3(4.5, 8.8, -4.0),    // 3F Attic Seance Parlor
-    new THREE.Vector3(4.5, 8.8, 1.5),     // Through Observatory Arch
-    new THREE.Vector3(1.5, 8.8, 4.0),     // 3F Attic Observatory Loft
-    new THREE.Vector3(-6.0, 8.8, 0.5),    // Descend back to 2F
-    new THREE.Vector3(-6.0, 4.5, 6.8),
-    new THREE.Vector3(-3.8, 4.5, 6.5),
-    new THREE.Vector3(-12.0, 4.5, 3.5),   // Guest Bedroom (2F)
-    new THREE.Vector3(-12.0, 4.5, -4.0),  // Old Library (2F)
-    new THREE.Vector3(-3.8, 4.5, -1.5),
-    new THREE.Vector3(0, 4.5, -2.0),      // Descend Central Stairs
-    new THREE.Vector3(0, 2.25, 3.0),
-    new THREE.Vector3(0, 0, 7.5),
-    new THREE.Vector3(0, 0, -5.0),        // Walk through Open North Archway into Central Trophy Hall!
-    new THREE.Vector3(0, 0, -14.0),
-    new THREE.Vector3(-8.5, 0, -14.0),    // West Ground Armoury
-    new THREE.Vector3(-13.0, 0, -14.0),
-    new THREE.Vector3(-8.5, 0, -14.0),
-    new THREE.Vector3(0, 0, -14.0),
-    new THREE.Vector3(8.5, 0, -14.0),     // East Ground Servant Quarters
-    new THREE.Vector3(13.0, 0, -14.0),
-    new THREE.Vector3(7.8, 0, -11.5),     // Loop back through Dining North Archway!
-    new THREE.Vector3(7.8, 0, -5.0),
-    new THREE.Vector3(13.5, 0, -3.5),     // Dining Hall
-    new THREE.Vector3(13.5, 0, 6.0),      // Living Baithak (stops outside Puja Mantra Shrine!)
-    new THREE.Vector3(5.0, 0, 7.5),       // Grand Foyer East
-    new THREE.Vector3(4.8, 0, 13.8),      // Outside Mantra Ward & Foyer Breaker
-    new THREE.Vector3(0, 0, 13.5),
-    new THREE.Vector3(-5.5, 0, 8.0),
-    new THREE.Vector3(-13.0, 0, 11.0),    // Kitchen
-    new THREE.Vector3(-13.0, 0, 5.0),
-    new THREE.Vector3(-13.0, 0, -2.0),    // Storage Room
-    new THREE.Vector3(-17.2, -0.3, -1.0), // Down Crypt Staircase
-    new THREE.Vector3(-17.2, -3.0, -7.2),
-    new THREE.Vector3(-12.0, -3.0, -12.0), // Underground River Boat Dock
-    new THREE.Vector3(-6.5, -3.0, -11.2),  // Through Stone Arch into Underground Bone Vault
-    new THREE.Vector3(0.5, -3.0, -11.2),
-    new THREE.Vector3(-6.5, -3.0, -11.2),
-    new THREE.Vector3(-17.2, -3.0, -7.2),
-    new THREE.Vector3(-17.2, -0.3, -1.0), // Back up to Ground Floor
-    new THREE.Vector3(-13.0, 0, -2.0),
-    new THREE.Vector3(-5.5, 0, 7.5),
-    new THREE.Vector3(0, 0, 7.5),         // Climb Central Stairs
-    new THREE.Vector3(0, 2.25, 3.0),
-    new THREE.Vector3(0, 4.5, -2.0),
-    new THREE.Vector3(0, 4.5, -9.0),
+    new THREE.Vector3(0, 4.5, -11.2),     // Mystic Sanctum Altar Entry (2F)
+    new THREE.Vector3(0, 4.5, -14.0),     // Mystic Sanctum Mandala
+    new THREE.Vector3(-8.0, 4.5, -12.0),  // Secret Archive Arch (2F)
+    new THREE.Vector3(-12.0, 4.5, -12.0), // Secret Library Archive
+    new THREE.Vector3(0, 4.5, -11.2),
+    new THREE.Vector3(8.0, 4.5, -14.0),   // Archway into NE Astrology Study (2F)
+    new THREE.Vector3(11.2, 4.5, -14.0),  // West of Study Globe Table
+    new THREE.Vector3(14.0, 4.5, -17.2),  // North Astrology Study
+    new THREE.Vector3(15.2, 4.5, -11.2),  // South-East Study
+    new THREE.Vector3(12.0, 4.5, -8.0),   // Study Doorway into Nursery (2F)
+    new THREE.Vector3(12.8, 4.5, -5.0),   // Doll Nursery (Clear of Crib at 10.2)
+    new THREE.Vector3(15.6, 4.5, -4.8),   // Upper Master Washroom Door
+    new THREE.Vector3(17.2, 4.5, -5.8),   // Upper Master Washroom
+    new THREE.Vector3(15.6, 4.5, -4.8),
+    new THREE.Vector3(12.8, 4.5, -2.0),
+    new THREE.Vector3(12.8, 4.5, 0.2),    // Nursery -> Master Bedroom Arch
+    new THREE.Vector3(15.2, 4.5, 4.0),    // Master Bedroom East Aisle (Clear of Bed 10.8..13.2)
+    new THREE.Vector3(8.5, 4.5, 4.0),     // Master Bedroom West Aisle
+    new THREE.Vector3(6.0, 4.5, 0.0),     // Inside Master Doorway
+    new THREE.Vector3(3.8, 4.5, 0.0),     // Master Door Threshold
+    new THREE.Vector3(2.9, 4.5, 0.0),     // 2F East Mezzanine Walkway
+    new THREE.Vector3(0.0, 4.5, -4.2),    // 2F North Mezzanine Landing
+    new THREE.Vector3(-2.9, 4.5, 6.2),    // 2F West Mezzanine -> Attic Stairs Archway
+    new THREE.Vector3(-6.0, 4.5, 7.0),    // Bottom of 3F Attic Stairs
+    new THREE.Vector3(-6.0, 6.65, 3.7),   // Mid Attic Stairs
+    new THREE.Vector3(-6.0, 8.8, 0.2),    // Top of 3F Attic Stairs
+    new THREE.Vector3(-5.0, 8.8, -5.5),   // 3F Attic Doll Workshop
+    new THREE.Vector3(-1.0, 8.8, -7.0),   // Seance Parlor Door
+    new THREE.Vector3(2.0, 8.8, -6.5),    // 3F Attic Seance Parlor (Clear of round table at 4.5)
+    new THREE.Vector3(7.5, 8.8, -6.5),
+    new THREE.Vector3(4.5, 8.8, -1.5),    // Seance -> Observatory Arch
+    new THREE.Vector3(3.5, 8.8, 1.5),     // 3F Attic Observatory Loft
+    new THREE.Vector3(-1.5, 8.8, 4.0),
+    new THREE.Vector3(-6.0, 8.8, 0.2),    // Descend back to 2F
+    new THREE.Vector3(-6.0, 6.65, 3.7),
+    new THREE.Vector3(-6.0, 4.5, 7.0),
+    new THREE.Vector3(-2.9, 4.5, 6.2),
+    new THREE.Vector3(-2.9, 4.5, 0.0),    // 2F West Mezzanine
+    new THREE.Vector3(-3.8, 4.5, 0.0),    // Guest Door Threshold
+    new THREE.Vector3(-7.5, 4.5, 3.8),    // Guest Bedroom East (Clear of Bed -13.2..-10.8)
+    new THREE.Vector3(-14.8, 4.5, 3.8),   // Guest Bedroom West
+    new THREE.Vector3(-12.5, 4.5, 0.0),   // Guest -> Library Arch
+    new THREE.Vector3(-9.5, 4.5, -4.0),   // Old Library (Clear of Desk at -13,-4)
+    new THREE.Vector3(-2.9, 4.5, -4.2),   // Back to North Landing
+    new THREE.Vector3(0.0, 4.5, -1.8),    // Top of Central Stairs
+    new THREE.Vector3(0.0, 2.25, 3.0),    // Mid Central Stairs
+    new THREE.Vector3(0.0, 0.0, 7.8),     // Grand Foyer Bottom of Stairs
+    new THREE.Vector3(0.0, 0.0, -3.5),    // Central Foyer North
+    new THREE.Vector3(0.0, 0.0, -8.0),    // Open North Archway into Trophy Hall
+    new THREE.Vector3(0.0, 0.0, -13.5),   // North Trophy Gallery
+    new THREE.Vector3(-6.0, 0.0, -14.0),  // Armoury Doorway
+    new THREE.Vector3(-14.0, 0.0, -14.0), // West Ground Armoury
+    new THREE.Vector3(-6.0, 0.0, -14.0),
+    new THREE.Vector3(0.0, 0.0, -13.5),
+    new THREE.Vector3(6.0, 0.0, -14.0),   // Servant Quarters Doorway
+    new THREE.Vector3(14.0, 0.0, -14.0),  // East Servant Quarters
+    new THREE.Vector3(7.8, 0.0, -11.5),   // Loop back through Dining North Archway!
+    new THREE.Vector3(7.8, 0.0, -4.5),    // Dining Hall West (Clear of Dining Table 11.5..15.5)
+    new THREE.Vector3(13.5, 0.0, -1.5),   // Dining Hall South Aisle
+    new THREE.Vector3(13.5, 0.0, 1.5),    // Living Room Doorway
+    new THREE.Vector3(10.0, 0.0, 5.5),    // Living Baithak (Clear of Coffee Table at 13,6.2)
+    new THREE.Vector3(5.0, 0.0, 7.5),     // Grand Foyer East
+    new THREE.Vector3(4.2, 0.0, 13.5),    // Outside Mantra Ward & Foyer Breaker
+    new THREE.Vector3(0.0, 0.0, 13.5),    // Grand Foyer South
+    new THREE.Vector3(-8.5, 0.0, 8.0),    // West Passage
+    new THREE.Vector3(-13.0, 0.0, 5.0),   // Kitchen Doorway
+    new THREE.Vector3(-10.5, 0.0, 11.5),  // Kitchen Open Floor (Clear of Island -14.2,9.5)
+    new THREE.Vector3(-13.0, 0.0, 5.0),
+    new THREE.Vector3(-13.8, 0.0, 3.3),   // Ground Washroom Doorway
+    new THREE.Vector3(-16.0, 0.0, 3.5),   // Ground Floor Washroom
+    new THREE.Vector3(-13.8, 0.0, 3.3),
+    new THREE.Vector3(-13.0, 0.0, -0.5),  // Storage Room (Clear of Workbench -13,-3)
+    new THREE.Vector3(-17.15, 0.0, 0.2),  // Top of Crypt Stairs
+    new THREE.Vector3(-17.15, -1.5, -3.6),// Mid Crypt Stairs
+    new THREE.Vector3(-17.15, -3.0, -7.2),// Bottom of Crypt Stairs
+    new THREE.Vector3(-13.2, -3.0, -11.2),// Underground River Boat Dock
+    new THREE.Vector3(-8.5, -3.0, -10.2), // Clear of crate at (-6.6,-11.5)
+    new THREE.Vector3(-5.0, -3.0, -11.0), // Stone Vault Archway
+    new THREE.Vector3(0.2, -3.0, -11.2),  // Underground Bone Vault
+    new THREE.Vector3(-5.0, -3.0, -11.0),
+    new THREE.Vector3(-8.5, -3.0, -10.2),
+    new THREE.Vector3(-13.2, -3.0, -11.2),
+    new THREE.Vector3(-17.15, -3.0, -7.2),
+    new THREE.Vector3(-17.15, -1.5, -3.6),// Climb up Crypt Stairs
+    new THREE.Vector3(-17.15, 0.0, 0.2),
+    new THREE.Vector3(-10.5, 0.0, 0.5),
+    new THREE.Vector3(0.0, 0.0, 7.8),     // Climb Central Stairs
+    new THREE.Vector3(0.0, 2.25, 3.0),
+    new THREE.Vector3(0.0, 4.5, -1.8),
   ];
 
   // Partition static colliders by overlapping vertical floor bands (cuts Box3 checks ~3x per frame)
@@ -2858,6 +3047,9 @@ export function buildKalapurHouse(): HouseData {
   markDynamicChain(breakerLedMesh);
   markDynamicChain(secretBookcaseGroup);
   markDynamicChain(mandalaMesh);
+  markDynamicChain(ufoGroup);
+  markDynamicChain(ufoBeamMesh);
+  markDynamicChain(ufoPadRingMesh);
   markDynamicChain(exitDoorMesh);
 
   root.updateMatrixWorld(true);
@@ -2889,6 +3081,9 @@ export function buildKalapurHouse(): HouseData {
     secretBookcaseMesh: secretBookcaseGroup,
     mandalaMesh,
     glintRings,
+    ufoGroup,
+    ufoBeamMesh,
+    ufoPadRingMesh,
     hemiLight,
     moonLight,
   };

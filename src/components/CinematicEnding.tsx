@@ -15,6 +15,7 @@ export const CinematicEnding: React.FC<CinematicEndingProps> = ({ onRestart, onM
   const route = gameState.escapeRouteTaken || 'gate';
   const isCellarEscape = route === 'cellar';
   const isCarEscape = route === 'car';
+  const isAlienEscape = route === 'alien';
   const mins = Math.floor((gameState.escapeTimeSeconds || 0) / 60);
   const secs = (gameState.escapeTimeSeconds || 0) % 60;
 
@@ -42,19 +43,25 @@ export const CinematicEnding: React.FC<CinematicEndingProps> = ({ onRestart, onM
     };
   }, []);
 
-  const routeBadge = isCarEscape
+  const routeBadge = isAlienEscape
+    ? 'ESCAPED VIA ALIEN UFO TRACTOR BEAM'
+    : isCarEscape
     ? 'ESCAPED VIA RED MUMBAI BEST BUS'
     : isCellarEscape
     ? 'SURVIVED VIA UNDERGROUND RIVER CRYPT'
     : 'SURVIVED KALAPUR HOUSE';
 
-  const routeTitle = isCarEscape
+  const routeTitle = isAlienEscape
+    ? 'COSMIC UFO ESCAPE!'
+    : isCarEscape
     ? 'MUMBAI BUS BREAKOUT!'
     : isCellarEscape
     ? 'RIVER CRYPT ESCAPE!'
     : 'YOU ESCAPED...';
 
-  const routeStory = isCarEscape
+  const routeStory = isAlienEscape
+    ? 'You locked the Cosmic Power Crystal into the Courtyard UFO Pad, beamed the Signal Transmitter to the hovering saucer, and swiped the Alien Bio-Keycard! In a blinding cyan tractor beam, the UFO lifted you high above Kalapur Mansion as Tatya and his porcelain doll stared helplessly from the storm below!'
+    : isCarEscape
     ? 'You fueled the bone-dry tank, sparked the 12V twin headlights, and twisted the brass ignition key! Smashing straight through the locked garage shutter in the roaring Red Mumbai BEST Bus, you raced into the lightning storm while Tatya screamed behind you.'
     : isCellarEscape
     ? 'You pried open the rusted floodgate iron bars, shattered Tatya’s crimson river ward with the Sacred Tantric Bell, and rowed silently down the subterranean black river out into the stormy valley to freedom!'

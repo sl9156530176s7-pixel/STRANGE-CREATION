@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildKalapurHouse, getFloorColliders, getMansionFloorHeight, HouseData, InteractiveObject } from '../game/houseGeometry';
 import { PlayerController } from '../game/player';
-import { KalapurGhost } from '../game/ghost';
+import { KalapurGhost, KalapurPartnerDoll } from '../game/ghost';
 import { soundManager } from '../audio/SoundManager';
 import { gameState } from '../game/gameState';
 
@@ -77,6 +77,15 @@ function syncHouseWithGameState(houseData: HouseData) {
     } else if (item.type === 'oars' && gameState.hasBoatOars) {
       item.collected = true;
       item.mesh.visible = false;
+    } else if (item.type === 'alien_crystal' && (gameState.hasAlienCrystal || gameState.alienCrystalInstalled)) {
+      item.collected = true;
+      item.mesh.visible = false;
+    } else if (item.type === 'alien_transmitter' && (gameState.hasAlienTransmitter || gameState.alienSignalSent)) {
+      item.collected = true;
+      item.mesh.visible = false;
+    } else if (item.type === 'alien_keycard' && (gameState.hasAlienKeycard || gameState.alienBeamActivated)) {
+      item.collected = true;
+      item.mesh.visible = false;
     } else if (item.type === 'drawer' && item.drawerId && gameState.drawersOpen[item.drawerId]) {
       item.isOpen = true;
       if (item.drawerMesh) {
@@ -115,6 +124,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const playerRef = useRef<PlayerController | null>(null);
   const ghostRef = useRef<KalapurGhost | null>(null);
+  const partnerDollRef = useRef<KalapurPartnerDoll | null>(null);
   const houseDataRef = useRef<HouseData | null>(null);
 
   const isMobileRef = useRef(false);
@@ -192,6 +202,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     player.setPosition(gameState.checkpointPos, gameState.checkpointRot);
     ghost.resetToStart();
     ghost.updateVillainModel();
+    partnerDollRef.current?.resetToStart();
     soundManager.startTatyaTrack();
     soundManager.setMusicMood('explore');
   }, [sessionKey, isContinueSession]);
@@ -282,10 +293,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     houseDataRef.current = houseData;
     scene.add(houseData.root);
 
-    // Build Kalapur Ghost
+    // Build Kalapur Ghost & Side Porcelain Doll Partner
     const ghost = new KalapurGhost(houseData.ghostWaypoints);
     ghostRef.current = ghost;
     scene.add(ghost.mesh);
+
+    const partnerDoll = new KalapurPartnerDoll();
+    partnerDollRef.current = partnerDoll;
+    scene.add(partnerDoll.mesh);
 
     // Build Player Controller
     const player = new PlayerController(camera, renderer.domElement);
@@ -301,6 +316,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       player.setPosition(gameState.checkpointPos, gameState.checkpointRot);
       ghost.resetToStart();
       ghost.updateVillainModel();
+      partnerDoll.resetToStart();
       soundManager.startTatyaTrack();
     }
 
@@ -393,15 +409,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       const dist = ghost.position.distanceTo(player.position);
       const vertDiff = Math.abs(ghost.position.y - player.feetY);
-      if (dist <= 6.2 && vertDiff <= 3.0) {
-        ghost.stun(9.0);
+      const pDist = partnerDoll.position.distanceTo(player.position);
+      const pVertDiff = Math.abs(partnerDoll.position.y - player.feetY);
+      const hitMain = dist <= 6.2 && vertDiff <= 3.0;
+      const hitPartner = pDist <= 6.2 && pVertDiff <= 3.0;
+      if (hitMain) ghost.stun(9.0);
+      if (hitPartner) partnerDoll.stun(9.0);
+      if (hitMain || hitPartner) {
         gameState.showSubtitle(
-          `VIBHUTI FLASH! Villain stunned for 9 seconds — RUN! (${gameState.stunCharges} left)`,
+          `VIBHUTI FLASH! ${hitMain && hitPartner ? 'Both Villains' : hitPartner ? 'Porcelain Doll' : 'Villain'} stunned for 9 seconds — RUN! (${gameState.stunCharges} left)`,
           4200
         );
       } else {
         gameState.showSubtitle(
-          `Scattered Sacred Vibhuti Ash — Villain was out of range! (${gameState.stunCharges} left)`,
+          `Scattered Sacred Vibhuti Ash — Villains were out of range! (${gameState.stunCharges} left)`,
           3000
         );
       }
@@ -622,6 +643,27 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             ws.scale.x = 0.85 + Math.sin(now * 0.02) * 0.15;
             ws.scale.z = 0.85 + Math.cos(now * 0.02) * 0.15;
           }
+        }
+      }
+      if (activeHouse.ufoGroup) {
+        activeHouse.ufoGroup.position.y = 5.4 + Math.sin(now * 0.0022) * 0.25;
+        activeHouse.ufoGroup.rotation.y += delta * 0.65;
+      }
+      if (activeHouse.ufoPadRingMesh) {
+        activeHouse.ufoPadRingMesh.rotation.z += delta * (gameState.alienSignalSent ? 1.8 : 0.6);
+        const padMat = activeHouse.ufoPadRingMesh.material as THREE.MeshBasicMaterial;
+        padMat.color.setHex(
+          gameState.alienSignalSent ? 0x34d399 : gameState.alienCrystalInstalled ? 0x22d3ee : 0x0e7490
+        );
+      }
+      if (activeHouse.ufoBeamMesh) {
+        const beamMat = activeHouse.ufoBeamMesh.material as THREE.MeshBasicMaterial;
+        if (gameState.alienSignalSent) {
+          beamMat.opacity = 0.28 + Math.sin(now * 0.008) * 0.08;
+        } else if (gameState.alienCrystalInstalled) {
+          beamMat.opacity = 0.14 + Math.sin(now * 0.004) * 0.04;
+        } else {
+          beamMat.opacity = 0.04;
         }
       }
 
@@ -884,9 +926,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 dec.age = 0;
                 dec.mesh.position.y = floorY + 0.1;
                 soundManager.playDecoyThrowClang();
-                if (ghost.position.distanceTo(dec.mesh.position) < 26) {
-                  ghost.investigatePosition(dec.mesh.position);
-                  gameState.showSubtitle('CLANG! The Brass Lota echoed — Villain is investigating the sound!', 3200);
+                const alertedMain = ghost.position.distanceTo(dec.mesh.position) < 26;
+                const alertedPartner = partnerDoll.position.distanceTo(dec.mesh.position) < 24;
+                if (alertedMain) ghost.investigatePosition(dec.mesh.position);
+                if (alertedPartner) partnerDoll.investigatePosition(dec.mesh.position);
+                if (alertedMain || alertedPartner) {
+                  gameState.showSubtitle('CLANG! The Brass Lota echoed — Villains are investigating the sound!', 3200);
                 }
               }
             } else if (dec.age > 3.2) {
@@ -927,6 +972,51 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             callbacksRef.current.onInteractiveChange(player.currentInteractive);
           }
 
+          const triggerCatch = (byPartner: boolean) => {
+            if (isJumpscaringRef.current) return;
+            isJumpscaringRef.current = true;
+            if (byPartner) {
+              soundManager.playPartnerDollLaugh(0);
+              soundManager.playTatyaCurseStrike();
+              gameState.showSubtitle('PORCELAIN DOLL CAUGHT YOU! "WE NEVER LET YOU LEAVE KALAPUR!"', 4000);
+              player.camera.lookAt(partnerDoll.position.x, partnerDoll.position.y + 1.55, partnerDoll.position.z);
+            } else {
+              soundManager.playTatyaCurseStrike();
+              const villainName =
+                gameState.settings.villainType === 'tatya' ? 'TATYA VINCHOO' : 'THE KALAPUR GHOST';
+              gameState.showSubtitle(`${villainName} CURSE STRUCK! "OM PHAT SWAHA!"`, 4000);
+              const targetLookY = gameState.settings.villainType === 'tatya' ? 1.8 : 2.4;
+              player.camera.lookAt(ghost.position.x, ghost.position.y + targetLookY, ghost.position.z);
+            }
+            gameState.screenGlitchIntensity = 1.0;
+
+            if (catchTimeoutRef.current !== null) {
+              clearTimeout(catchTimeoutRef.current);
+            }
+            catchTimeoutRef.current = window.setTimeout(() => {
+              catchTimeoutRef.current = null;
+              isJumpscaringRef.current = false;
+              gameState.screenGlitchIntensity = 0;
+
+              if (modeRef.current !== 'playing') return;
+
+              const isAlive = gameState.advanceDay();
+              callbacksRef.current.onCatchPlayer();
+
+              if (!isAlive) {
+                soundManager.stopTatyaTrack();
+                gameState.isGameOver = true;
+                gameState.notify();
+              } else {
+                // Respawn next day cleanly in the exact same starting Grand Foyer spot
+                player.setPosition([0, 1.6, 12], 0);
+                ghost.resetToStart();
+                partnerDoll.resetToStart();
+                soundManager.setMusicMood('explore');
+              }
+            }, 2200);
+          };
+
           // Update Ghost AI with floor-bucketed spatial colliders
           const ghostFloorColliders = getFloorColliders(
             activeHouse.colliderBuckets,
@@ -942,45 +1032,55 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             player.isMoving,
             gameState.flashlightOn,
             ghostFloorColliders,
-            () => {
-              isJumpscaringRef.current = true;
-              soundManager.playTatyaCurseStrike();
-              gameState.screenGlitchIntensity = 1.0;
-
-              const villainName =
-                gameState.settings.villainType === 'tatya' ? 'TATYA VINCHOO' : 'THE KALAPUR GHOST';
-              gameState.showSubtitle(`${villainName} CURSE STRUCK! "OM PHAT SWAHA!"`, 4000);
-
-              const targetLookY = gameState.settings.villainType === 'tatya' ? 1.8 : 2.4;
-              player.camera.lookAt(ghost.position.x, ghost.position.y + targetLookY, ghost.position.z);
-
-              if (catchTimeoutRef.current !== null) {
-                clearTimeout(catchTimeoutRef.current);
-              }
-              catchTimeoutRef.current = window.setTimeout(() => {
-                catchTimeoutRef.current = null;
-                isJumpscaringRef.current = false;
-                gameState.screenGlitchIntensity = 0;
-
-                if (modeRef.current !== 'playing') return;
-
-                const isAlive = gameState.advanceDay();
-                callbacksRef.current.onCatchPlayer();
-
-                if (!isAlive) {
-                  soundManager.stopTatyaTrack();
-                  gameState.isGameOver = true;
-                  gameState.notify();
-                } else {
-                  // Respawn next day cleanly in the exact same starting Grand Foyer spot
-                  player.setPosition([0, 1.6, 12], 0);
-                  ghost.resetToStart();
-                  soundManager.setMusicMood('explore');
-                }
-              }, 2200);
-            },
+            () => triggerCatch(false),
             activeHouse.interactives
           );
+
+          // Update Porcelain Doll Side Partner AI with floor-bucketed spatial colliders
+          if (!isJumpscaringRef.current) {
+            const partnerFloorColliders = getFloorColliders(
+              activeHouse.colliderBuckets,
+              partnerDoll.position.y,
+              activeHouse.colliders
+            );
+            partnerDoll.update(
+              delta,
+              player.position,
+              gameState.isHiding !== null,
+              gameState.isSprinting,
+              gameState.isCrouching,
+              player.isMoving,
+              gameState.flashlightOn,
+              partnerFloorColliders,
+              () => triggerCatch(true),
+              ghost,
+              activeHouse.interactives
+            );
+          }
+
+          // Reconcile combined threat & proximity alerts across both Tatya and Porcelain Doll partner
+          const mainDist = ghost.position.distanceTo(player.position);
+          const partnerDist = partnerDoll.position.distanceTo(player.position);
+          const minVillainDist = Math.min(mainDist, partnerDist);
+          gameState.ghostDistance = minVillainDist;
+
+          if (ghost.state === 'chase' || partnerDoll.state === 'chase') {
+            gameState.ghostState = 'chase';
+            gameState.ghostAlertLevel = 1.0;
+            soundManager.setMusicMood('chase');
+            soundManager.setHeartbeatRate(135, true);
+            gameState.screenGlitchIntensity = Math.min(
+              1.0,
+              Math.max(gameState.screenGlitchIntensity, (1 - minVillainDist / 16) * 1.2)
+            );
+          } else if (minVillainDist < 12) {
+            soundManager.setMusicMood('tense');
+            soundManager.setHeartbeatRate(95, true);
+            gameState.screenGlitchIntensity = Math.max(
+              gameState.screenGlitchIntensity,
+              Math.max(0, (1 - minVillainDist / 12) * 0.5)
+            );
+          }
         }
 
         ghost.updateVillainModel();

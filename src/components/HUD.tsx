@@ -33,6 +33,10 @@ import {
   Circle,
   ArrowUp,
   Sparkles,
+  Gem,
+  Radio,
+  CreditCard,
+  Rocket,
 } from 'lucide-react';
 import officialLogoImg from '../assets/images/kalapur_official_logo_1793628694332.jpg';
 
@@ -535,10 +539,10 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
 
         {/* Action Controls in Top Bar */}
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
-          {/* Blueprint Map & 3 Escapes Guide */}
+          {/* Blueprint Map & 4 Escapes Guide */}
           <button
             onClick={toggleBlueprintMap}
-            title="Haveli Blueprint & 3 Escapes (Tab)"
+            title="Haveli Blueprint & 4 Escapes (Tab)"
             className={`px-2.5 py-1.5 rounded text-[10px] font-mono tracking-wider flex items-center gap-1 border transition cursor-pointer shadow-md whitespace-nowrap ${
               gameState.showBlueprintMap
                 ? 'bg-amber-950/95 border-amber-400 text-amber-200'
@@ -1084,6 +1088,47 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
             <span className="text-[8px] font-mono font-bold">OARS</span>
           </div>
 
+          {/* Alien UFO Tractor Beam Escape */}
+          <div
+            className={`flex flex-col items-center justify-center w-12 h-14 rounded border shadow-lg ${
+              gameState.alienCrystalInstalled
+                ? 'bg-emerald-950/85 border-emerald-500 text-emerald-300'
+                : gameState.hasAlienCrystal
+                ? 'bg-cyan-950/90 border-cyan-400 text-cyan-200'
+                : 'bg-stone-950/75 border-stone-800 text-stone-600'
+            }`}
+            title="Cosmic Power Crystal (Alien UFO)"
+          >
+            <Gem className="w-4 h-4 mb-0.5" />
+            <span className="text-[8px] font-mono font-bold">CRYS</span>
+          </div>
+
+          <div
+            className={`flex flex-col items-center justify-center w-12 h-14 rounded border shadow-lg ${
+              gameState.alienSignalSent
+                ? 'bg-emerald-950/85 border-emerald-500 text-emerald-300'
+                : gameState.hasAlienTransmitter
+                ? 'bg-teal-950/90 border-teal-400 text-teal-200'
+                : 'bg-stone-950/75 border-stone-800 text-stone-600'
+            }`}
+            title="UFO Signal Transmitter (Alien UFO)"
+          >
+            <Radio className="w-4 h-4 mb-0.5" />
+            <span className="text-[8px] font-mono font-bold">SIGNL</span>
+          </div>
+
+          <div
+            className={`flex flex-col items-center justify-center w-12 h-14 rounded border shadow-lg ${
+              gameState.hasAlienKeycard
+                ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
+                : 'bg-stone-950/75 border-stone-800 text-stone-600'
+            }`}
+            title="Alien Bio-Keycard (Alien UFO)"
+          >
+            <CreditCard className="w-4 h-4 mb-0.5" />
+            <span className="text-[8px] font-mono font-bold">ALIEN</span>
+          </div>
+
           {/* Stun Vibhuti Flash (Press G or Click) */}
           <button
             type="button"
@@ -1189,6 +1234,21 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
               OARS
             </span>
           )}
+          {gameState.hasAlienCrystal && (
+            <span className="px-1.5 py-0.5 rounded border bg-cyan-950/90 border-cyan-400 text-cyan-200 text-[8px] font-mono">
+              CRYSTAL
+            </span>
+          )}
+          {gameState.hasAlienTransmitter && (
+            <span className="px-1.5 py-0.5 rounded border bg-teal-950/90 border-teal-400 text-teal-200 text-[8px] font-mono">
+              SIGNAL
+            </span>
+          )}
+          {gameState.hasAlienKeycard && (
+            <span className="px-1.5 py-0.5 rounded border bg-emerald-950/90 border-emerald-400 text-emerald-200 text-[8px] font-mono">
+              UFO KEY
+            </span>
+          )}
 
           <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border bg-stone-950/90 border-stone-800 text-stone-300 text-[8px] font-mono tabular-nums">
             <Battery className="w-2.5 h-2.5 text-yellow-500" />
@@ -1203,8 +1263,10 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
           className={`absolute ${
             touchEnabled ? 'bottom-4 sm:bottom-6 max-w-[260px] sm:max-w-md px-4 py-2' : 'bottom-24 md:bottom-20 max-w-2xl px-6 py-3'
           } left-1/2 -translate-x-1/2 text-center rounded text-xs md:text-sm tracking-wide font-sans shadow-2xl transition-all ${
-            gameState.subtitleText.includes('TATYA')
+            gameState.subtitleText.includes('TATYA') || gameState.subtitleText.includes('PORCELAIN DOLL')
               ? 'bg-red-950/95 border-2 border-red-600 text-red-100 font-bold shadow-[0_0_30px_rgba(220,38,38,0.7)]'
+              : gameState.subtitleText.includes('UFO') || gameState.subtitleText.includes('ALIEN')
+              ? 'bg-cyan-950/95 border-2 border-cyan-500 text-cyan-100 font-bold shadow-[0_0_30px_rgba(34,211,238,0.5)]'
               : 'bg-black/90 border border-stone-800/90 text-stone-200'
           }`}
         >
@@ -1212,7 +1274,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
         </div>
       )}
 
-      {/* 9B. ARCHITECTURAL HAVELI BLUEPRINT MAP & 3 ESCAPE ROUTES MODAL */}
+      {/* 9B. ARCHITECTURAL HAVELI BLUEPRINT MAP & 4 ESCAPE ROUTES MODAL */}
       {gameState.showBlueprintMap && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/90 pointer-events-auto">
           <div className="w-full max-w-3xl bg-stone-950 border-2 border-amber-800/80 rounded-lg p-4 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto text-stone-200">
@@ -1222,7 +1284,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                   KALAPUR HAVELI ARCHITECTURAL SURVEY • [TAB]
                 </span>
                 <h3 className="text-lg sm:text-xl font-bold tracking-wider text-stone-100" style={{ fontFamily: 'Cinzel, serif' }}>
-                  FLOOR BLUEPRINT &amp; 3 ESCAPE ROUTES
+                  FLOOR BLUEPRINT &amp; 4 ESCAPE ROUTES
                 </h3>
               </div>
               <button
@@ -1284,7 +1346,9 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                       <line x1="-1" y1="17" x2="1" y2="17" stroke="#f87171" strokeWidth="0.9" />
                       <line x1="14" y1="17" x2="16" y2="17" stroke="#fb923c" strokeWidth="0.9" />
                       <rect x="-12" y="17" width="24" height="14" stroke="#64748b" fill="rgba(15,23,42,0.25)" />
-                      <text x="0" y="25" fill="#cbd5e1" textAnchor="middle" stroke="none">Courtyard + Well</text>
+                      <text x="-2" y="25" fill="#cbd5e1" textAnchor="middle" stroke="none">Courtyard + Well</text>
+                      <circle cx="7.2" cy="24.5" r="2.1" stroke="#22d3ee" fill="rgba(34,211,238,0.22)" />
+                      <text x="7.2" y="21.6" fill="#67e8f9" fontSize="1.45" textAnchor="middle" stroke="none">UFO Pad</text>
                       <rect x="12" y="17" width="12" height="14" stroke="#ef4444" fill="rgba(220,38,38,0.2)" />
                       <text x="18" y="24.5" fill="#fecaca" textAnchor="middle" stroke="none">Garage (Bus)</text>
                       <circle cx="5.5" cy="14.5" r="0.9" fill={gameState.breakerPowerOn ? '#22c55e' : '#ef4444'} stroke="none" />
@@ -1426,9 +1490,31 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                   </div>
                 </div>
 
+                {/* Route 4: Alien UFO Tractor Beam */}
+                <div className="p-2.5 rounded border border-cyan-700/60 bg-cyan-950/25">
+                  <div className="font-bold text-cyan-300 uppercase tracking-wider mb-1 text-[11px] flex items-center gap-1.5">
+                    <Rocket className="w-3.5 h-3.5 text-cyan-400" />
+                    4. Courtyard Alien UFO Beam
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 text-[10px] text-stone-300">
+                    <span className="flex items-center gap-1">
+                      {gameState.alienCrystalInstalled || gameState.hasAlienCrystal ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
+                      Cosmic Power Crystal
+                    </span>
+                    <span className="flex items-center gap-1">
+                      {gameState.alienSignalSent || gameState.hasAlienTransmitter ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
+                      UFO Signal Transmitter
+                    </span>
+                    <span className="flex items-center gap-1">
+                      {gameState.alienBeamActivated || gameState.hasAlienKeycard ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
+                      Alien Bio-Keycard
+                    </span>
+                  </div>
+                </div>
+
                 {/* Tips */}
                 <div className="p-2 rounded bg-stone-900/90 border border-stone-800 text-[10px] text-stone-400 leading-snug">
-                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf to reach the Secret Archive &amp; Mystic Sanctum directly. Throw Brass Lotas (<strong className="text-white">Q / LURE</strong>) to distract Tatya. Restore the Grand Foyer Breaker during Blackouts!
+                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf for the Secret Archive &amp; Sanctum. Throw Brass Lotas (<strong className="text-white">Q / LURE</strong>) or flash Vibhuti (<strong className="text-white">G / STUN</strong>) against Tatya &amp; his Porcelain Doll partner across all 4 floors!
                 </div>
               </div>
             </div>

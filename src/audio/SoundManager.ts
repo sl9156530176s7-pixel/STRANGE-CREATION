@@ -1636,6 +1636,71 @@ class SoundManager {
     osc.stop(now + 0.76);
   }
 
+  // Alien UFO Tractor Beam Escape Audio
+  public playAlienBeamEscape() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    // Deep sci-fi saucer sub hum rising
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(68, now);
+    sub.frequency.exponentialRampToValueAtTime(420, now + 2.2);
+    subGain.gain.setValueAtTime(0.02, now);
+    subGain.gain.linearRampToValueAtTime(0.32, now + 0.5);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+    sub.connect(subGain);
+    subGain.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 2.5);
+
+    // Ethereal pulsing alien chord arpeggio
+    const freqs = [523.25, 659.25, 880, 1174.66];
+    freqs.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.16);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.5, now + 2.1);
+      g.gain.setValueAtTime(0.005, now + idx * 0.16);
+      g.gain.linearRampToValueAtTime(0.14, now + idx * 0.16 + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.3);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + 2.35);
+    });
+  }
+
+  // Eerie High-Pitched Porcelain Doll Partner Laugh / Chime
+  public playPartnerDollLaugh(pan = 0) {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const panner = this.ctx.createStereoPanner();
+    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
+    panner.connect(this.sfxGain);
+
+    const notes = [880, 987.77, 783.99, 659.25];
+    notes.forEach((n, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.13;
+      osc.frequency.setValueAtTime(n, t);
+      osc.frequency.exponentialRampToValueAtTime(n * 0.92, t + 0.11);
+      g.gain.setValueAtTime(0.004, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(panner);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+
   public dispose() {
     this.stopDrone();
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);

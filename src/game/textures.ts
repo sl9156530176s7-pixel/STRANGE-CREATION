@@ -3344,5 +3344,254 @@ export function createMumbaiBusPlateTexture(): THREE.CanvasTexture {
   return createTextureFromCanvas(canvas);
 }
 
+// 43. Cracked Porcelain Horror Doll Partner Textures (Annabelle-style pale cracked skin, smoky wide blue eyes, crimson cheeks & dark eerie smile)
+export function createPartnerDollFaceTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Pale bone-white porcelain base with aged sepia corners
+  const bg = ctx.createRadialGradient(256, 250, 40, 256, 256, 280);
+  bg.addColorStop(0, '#eee9e1');
+  bg.addColorStop(0.65, '#d8d0c5');
+  bg.addColorStop(1, '#9c9186');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle grime & forehead vignette
+  for (let i = 0; i < 400; i++) {
+    ctx.fillStyle = `rgba(45,35,28,${Math.random() * 0.055})`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 5, 5);
+  }
+
+  // Deep smoky dark shadow around both large orbital sockets
+  for (const ex of [188, 324]) {
+    const eyeShadow = ctx.createRadialGradient(ex, 224, 18, ex, 224, 58);
+    eyeShadow.addColorStop(0, 'rgba(18, 12, 14, 0.92)');
+    eyeShadow.addColorStop(0.65, 'rgba(38, 22, 24, 0.55)');
+    eyeShadow.addColorStop(1, 'rgba(38, 22, 24, 0)');
+    ctx.fillStyle = eyeShadow;
+    ctx.beginPath();
+    ctx.arc(ex, 224, 58, 0, Math.PI * 2);
+    ctx.fill();
+
+    // High thin arched dark brows
+    ctx.strokeStyle = '#241816';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(ex - 38, 184);
+    ctx.quadraticCurveTo(ex, 162, ex + 38, 184);
+    ctx.stroke();
+
+    // Big glossy sclera
+    ctx.fillStyle = '#e7e5df';
+    ctx.beginPath();
+    ctx.ellipse(ex, 224, 34, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wide pale eerie icy-blue irises (exact wide-eyed porcelain doll stare)
+    const irisGrad = ctx.createRadialGradient(ex, 224, 5, ex, 224, 21);
+    irisGrad.addColorStop(0, '#7dd3fc');
+    irisGrad.addColorStop(0.55, '#38bdf8');
+    irisGrad.addColorStop(0.88, '#1e3a5f');
+    irisGrad.addColorStop(1, '#090d16');
+    ctx.fillStyle = irisGrad;
+    ctx.beginPath();
+    ctx.arc(ex, 224, 21, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sharp black pinpoint pupil & cold glass catchlight
+    ctx.fillStyle = '#050507';
+    ctx.beginPath();
+    ctx.arc(ex, 224, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.beginPath();
+    ctx.arc(ex - 7, 216, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Heavy lower dark lash smudging
+    ctx.strokeStyle = '#110b0c';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(ex, 224, 34, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Painted doll nose shadow & delicate nostrils
+  ctx.fillStyle = 'rgba(85, 65, 60, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(256, 276, 15, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2d1c1b';
+  ctx.beginPath();
+  ctx.arc(248, 281, 3.6, 0, Math.PI * 2);
+  ctx.arc(264, 281, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Prominent crimson-rose painted porcelain cheeks
+  for (const cx of [146, 366]) {
+    const blush = ctx.createRadialGradient(cx, 312, 8, cx, 312, 54);
+    blush.addColorStop(0, 'rgba(185, 28, 38, 0.85)');
+    blush.addColorStop(0.55, 'rgba(153, 27, 27, 0.48)');
+    blush.addColorStop(1, 'rgba(153, 27, 27, 0)');
+    ctx.fillStyle = blush;
+    ctx.beginPath();
+    ctx.arc(cx, 312, 54, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Dark blood-plum wide eerie open doll grin
+  ctx.fillStyle = '#1b070a';
+  ctx.beginPath();
+  ctx.moveTo(192, 336);
+  ctx.quadraticCurveTo(256, 392, 320, 336);
+  ctx.quadraticCurveTo(256, 354, 192, 336);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#6b121b';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(188, 336);
+  ctx.quadraticCurveTo(256, 396, 324, 336);
+  ctx.stroke();
+
+  // Faint upper row of stained porcelain teeth
+  ctx.fillStyle = '#dfd6c7';
+  for (let t = -3; t <= 3; t++) {
+    ctx.fillRect(256 + t * 14 - 5, 344 + Math.abs(t) * 1.5, 10, 12);
+  }
+
+  // Aged porcelain hairline cracks across cheek & forehead
+  ctx.strokeStyle = 'rgba(42, 30, 26, 0.62)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(174, 126);
+  ctx.lineTo(185, 152);
+  ctx.lineTo(176, 174);
+  ctx.moveTo(342, 268);
+  ctx.lineTo(364, 294);
+  ctx.lineTo(356, 332);
+  ctx.lineTo(372, 355);
+  ctx.stroke();
+
+  return createTextureFromCanvas(canvas);
+}
+
+export function createPartnerCrackBumpTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = '#1e1e1e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(86, 54);
+  ctx.lineTo(94, 74);
+  ctx.lineTo(88, 92);
+  ctx.moveTo(172, 134);
+  ctx.lineTo(184, 150);
+  ctx.lineTo(178, 172);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createPartnerVictorianDressTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#dedad2';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle vertical pleated Victorian skirt shadows
+  for (let x = 0; x < 256; x += 16) {
+    const grad = ctx.createLinearGradient(x, 0, x + 16, 0);
+    grad.addColorStop(0, 'rgba(60, 52, 46, 0.14)');
+    grad.addColorStop(0.5, 'rgba(255, 252, 245, 0.25)');
+    grad.addColorStop(1, 'rgba(60, 52, 46, 0.18)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, 0, 16, 256);
+  }
+
+  // Aged hem dust & dried crimson splatters near skirt bottom
+  const hem = ctx.createLinearGradient(0, 185, 0, 256);
+  hem.addColorStop(0, 'rgba(40, 32, 26, 0)');
+  hem.addColorStop(1, 'rgba(48, 35, 28, 0.42)');
+  ctx.fillStyle = hem;
+  ctx.fillRect(0, 185, 256, 71);
+
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = 'rgba(110, 18, 24, 0.35)';
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, 175 + Math.random() * 75, 2 + Math.random() * 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle lace embroidery band near bottom
+  ctx.strokeStyle = 'rgba(248, 246, 240, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(0, 224, 256, 16);
+  ctx.setLineDash([]);
+
+  const tex = createTextureFromCanvas(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+// 44. Glowing Alien Circuit & Glyphs Panel Texture (UFO Pad & Bio-Keycard)
+export function createAlienTechTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#06121b';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = '#06b6d4';
+  ctx.lineWidth = 2.5;
+  for (let r = 28; r <= 112; r += 28) {
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.cos(a) * 28, 128 + Math.sin(a) * 28);
+    ctx.lineTo(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118);
+    ctx.stroke();
+
+    ctx.fillStyle = '#a7f3d0';
+    ctx.beginPath();
+    ctx.arc(128 + Math.cos(a) * 84, 128 + Math.sin(a) * 84, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#22d3ee';
+  ctx.beginPath();
+  ctx.arc(128, 128, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  return createTextureFromCanvas(canvas);
+}
+
+
 
 

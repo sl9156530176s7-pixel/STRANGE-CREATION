@@ -10,6 +10,9 @@ import {
   createTatyaHairTexture,
   createTatyaPlaidShirtTexture,
   createTatyaSkinBumpTexture,
+  createPartnerDollFaceTexture,
+  createPartnerCrackBumpTexture,
+  createPartnerVictorianDressTexture,
 } from './textures';
 import { soundManager } from '../audio/SoundManager';
 import { gameState } from './gameState';
@@ -23,6 +26,192 @@ export type GhostState = 'patrol' | 'investigate' | 'search' | 'chase';
  */
 export function isInsideMantraSanctuary(x: number, y: number, z: number, margin = 0): boolean {
   return y < 2.5 && x >= 6.0 - margin && x <= 20.2 && z >= 10.4 - margin && z <= 17.2 + margin;
+}
+
+// Connected Multi-Floor Haveli Nav-Graph (all edges verified clear of walls, beds, tables & stair rails)
+interface NavNode {
+  x: number;
+  y: number;
+  z: number;
+  neighbors: number[];
+  roomOnly?: boolean;
+  requiresExit?: boolean;
+  requiresSecret?: boolean;
+}
+
+const MANSION_NAV_NODES: NavNode[] = [
+  // 0..10: Upper Floor 2 North & East Wing (Y = 4.5)
+  { x: 0.0, y: 4.5, z: -14.0, neighbors: [1, 2, 4], roomOnly: true },           // 0: Mystic Sanctum
+  { x: 0.0, y: 4.5, z: -8.0, neighbors: [0, 11] },                              // 1: Sanctum Gate
+  { x: -8.0, y: 4.5, z: -12.0, neighbors: [0, 3] },                             // 2: Secret Archive Arch
+  { x: -12.0, y: 4.5, z: -12.0, neighbors: [2, 21], roomOnly: true },           // 3: Secret Library Archive (edge to 21 secret bookcase)
+  { x: 8.0, y: 4.5, z: -14.0, neighbors: [0, 5] },                              // 4: Study West Arch
+  { x: 11.2, y: 4.5, z: -14.0, neighbors: [4, 6, 7, 8], roomOnly: true },       // 5: Astrology Study West
+  { x: 14.0, y: 4.5, z: -17.2, neighbors: [5, 7], roomOnly: true },             // 6: Astrology Study North
+  { x: 15.2, y: 4.5, z: -11.2, neighbors: [5, 6, 8], roomOnly: true },          // 7: Astrology Study SE
+  { x: 12.0, y: 4.5, z: -8.0, neighbors: [5, 7, 9] },                           // 8: Study Doorway
+  { x: 12.8, y: 4.5, z: -4.8, neighbors: [8, 10, 12], roomOnly: true },         // 9: Doll Nursery
+  { x: 15.6, y: 4.5, z: -4.8, neighbors: [9, 60] },                             // 10: Upper Washroom Door
+  { x: 0.0, y: 4.5, z: -4.5, neighbors: [1, 16, 17, 25] },                      // 11: 2F North Mezzanine
+  { x: 12.8, y: 4.5, z: 0.0, neighbors: [9, 13, 15] },                          // 12: Master-Nursery Arch
+  { x: 6.0, y: 4.5, z: 0.0, neighbors: [12, 14, 15] },                          // 13: Inside Master Door
+  { x: 8.5, y: 4.5, z: 4.0, neighbors: [13, 15], roomOnly: true },              // 14: Master Bed West
+  { x: 15.2, y: 4.5, z: 4.0, neighbors: [12, 13, 14], roomOnly: true },         // 15: Master Bed East (wait: avoid straight across bed via 12/13)
+  { x: 2.9, y: 4.5, z: 0.0, neighbors: [11, 13, 61] },                          // 16: East Mezzanine
+  { x: -2.9, y: 4.5, z: 0.0, neighbors: [11, 18, 22] },                         // 17: West Mezzanine
+  { x: -3.8, y: 4.5, z: 0.0, neighbors: [17, 19] },                             // 18: Guest Doorway
+  { x: -6.8, y: 4.5, z: 1.5, neighbors: [18, 20, 62] },                         // 19: Guest Room East
+  { x: -12.5, y: 4.5, z: 0.0, neighbors: [19, 21, 63] },                        // 20: Guest-Library Arch
+  { x: -9.5, y: 4.5, z: -4.0, neighbors: [3, 20, 62], roomOnly: true },         // 21: Old Library
+  // 22..24 + 64..69: 3F Attic (Y = 8.8)
+  { x: -2.9, y: 4.5, z: 6.2, neighbors: [17, 23] },                             // 22: Attic Archway 2F
+  { x: -6.0, y: 4.5, z: 6.8, neighbors: [22, 24] },                             // 23: Attic Stairs Bottom
+  { x: -6.0, y: 8.8, z: 0.0, neighbors: [23, 64, 65] },                         // 24: Attic Stairs Top
+  // 25..50: Central Stairs & Ground Floor (Y = 0)
+  { x: 0.0, y: 4.5, z: -1.8, neighbors: [11, 26] },                             // 25: Top Central Stairs
+  { x: 0.0, y: 0.0, z: 7.8, neighbors: [25, 27, 28, 29, 30] },                  // 26: Bottom Central Stairs
+  { x: 0.0, y: 0.0, z: 13.5, neighbors: [26, 29, 56] },                         // 27: Foyer South
+  { x: 0.0, y: 0.0, z: -3.5, neighbors: [26, 31], roomOnly: true },             // 28: Foyer North
+  { x: 4.5, y: 0.0, z: 10.5, neighbors: [26, 27, 42] },                         // 29: Foyer East
+  { x: -5.5, y: 0.0, z: 8.0, neighbors: [26, 43, 46] },                         // 30: Foyer West
+  { x: 0.0, y: 0.0, z: -8.0, neighbors: [28, 32] },                             // 31: North Archway
+  { x: 0.0, y: 0.0, z: -13.5, neighbors: [31, 33, 35], roomOnly: true },        // 32: Trophy Gallery
+  { x: -6.0, y: 0.0, z: -14.0, neighbors: [32, 34] },                           // 33: Armoury Door
+  { x: -14.0, y: 0.0, z: -14.0, neighbors: [33], roomOnly: true },              // 34: West Armoury
+  { x: 6.0, y: 0.0, z: -14.0, neighbors: [32, 36] },                            // 35: Servant Door
+  { x: 14.0, y: 0.0, z: -14.0, neighbors: [35, 37], roomOnly: true },           // 36: Servant Quarters
+  { x: 7.8, y: 0.0, z: -8.0, neighbors: [36, 38] },                             // 37: Dining North Arch
+  { x: 8.5, y: 0.0, z: -3.5, neighbors: [37, 39], roomOnly: true },             // 38: Dining Hall West
+  { x: 13.5, y: 0.0, z: 0.2, neighbors: [38, 40] },                             // 39: Dining South
+  { x: 13.5, y: 0.0, z: 1.5, neighbors: [39, 41] },                             // 40: Living Doorway
+  { x: 9.8, y: 0.0, z: 5.5, neighbors: [40, 42], roomOnly: true },              // 41: Living Baithak
+  { x: 7.5, y: 0.0, z: 8.2, neighbors: [29, 41] },                              // 42: Living-Foyer Edge
+  { x: -10.5, y: 0.0, z: 7.5, neighbors: [30, 44, 45] },                        // 43: Kitchen Entry
+  { x: -13.0, y: 0.0, z: 5.0, neighbors: [43, 46] },                            // 44: Kitchen Door
+  { x: -10.2, y: 0.0, z: 12.2, neighbors: [43], roomOnly: true },               // 45: Kitchen South
+  { x: -11.5, y: 0.0, z: 2.5, neighbors: [30, 44, 47, 49] },                    // 46: Storage South
+  { x: -13.8, y: 0.0, z: 3.3, neighbors: [46, 48] },                            // 47: Ground Washroom Door
+  { x: -16.2, y: 0.0, z: 3.5, neighbors: [47], roomOnly: true },                // 48: Ground Washroom
+  { x: -14.8, y: 0.0, z: 0.0, neighbors: [46, 50], roomOnly: true },            // 49: Storage North
+  { x: -17.15, y: 0.0, z: 0.2, neighbors: [49, 51] },                           // 50: Crypt Stairs Top
+  // 51..55: Crypt (-1, Y = -3.0)
+  { x: -17.15, y: -3.0, z: -7.2, neighbors: [50, 52] },                         // 51: Crypt Stairs Bottom
+  { x: -12.8, y: -3.0, z: -11.2, neighbors: [51, 53], roomOnly: true },         // 52: River Boat Dock
+  { x: -8.5, y: -3.0, z: -10.0, neighbors: [52, 54] },                          // 53: Crypt Dock East
+  { x: -5.0, y: -3.0, z: -11.0, neighbors: [53, 55] },                          // 54: Bone Vault Arch
+  { x: 0.2, y: -3.0, z: -11.2, neighbors: [54], roomOnly: true },               // 55: Bone Vault
+  // 56..59: Courtyard & Garage (accessible once Grand Exit Door unsealed)
+  { x: 0.0, y: 0.0, z: 19.5, neighbors: [27, 57], requiresExit: true },         // 56: Courtyard North
+  { x: 4.2, y: 0.0, z: 24.5, neighbors: [56, 58], requiresExit: true, roomOnly: true }, // 57: UFO Courtyard
+  { x: 12.0, y: 0.0, z: 23.0, neighbors: [57, 59], requiresExit: true },        // 58: Garage Driveway
+  { x: 14.8, y: 0.0, z: 24.0, neighbors: [58], requiresExit: true, roomOnly: true }, // 59: East Garage Bus
+  // 60..69: Extra interior room spots
+  { x: 17.4, y: 4.5, z: -5.6, neighbors: [10], roomOnly: true },                // 60: Upper Master Washroom
+  { x: 3.8, y: 4.5, z: 0.0, neighbors: [13, 16] },                              // 61: Master Door Threshold
+  { x: -7.5, y: 4.5, z: 4.5, neighbors: [19, 21, 63], roomOnly: true },         // 62: Guest Room South
+  { x: -15.0, y: 4.5, z: 3.8, neighbors: [20, 62], roomOnly: true },            // 63: Guest Room West
+  { x: -5.2, y: 8.8, z: -5.5, neighbors: [24, 65, 66], roomOnly: true },        // 64: Attic Doll Workshop
+  { x: -2.0, y: 8.8, z: 2.5, neighbors: [24, 64, 69], roomOnly: true },         // 65: Attic Observatory West
+  { x: -1.0, y: 8.8, z: -7.0, neighbors: [64, 67] },                            // 66: Seance Parlor Door
+  { x: 2.0, y: 8.8, z: -6.5, neighbors: [66, 68, 69], roomOnly: true },         // 67: Attic Seance Parlor
+  { x: 7.5, y: 8.8, z: -6.5, neighbors: [67], roomOnly: true },                 // 68: Attic Seance East
+  { x: 4.5, y: 8.8, z: 1.5, neighbors: [65, 67], roomOnly: true },              // 69: Attic Observatory Center
+];
+
+// Fix Master Doorway connection cleanly (16 East Mezz <-> 61 Master Door <-> 13 Inside Master Door)
+MANSION_NAV_NODES[16].neighbors = [11, 61];
+MANSION_NAV_NODES[13].neighbors = [12, 14, 15, 61];
+MANSION_NAV_NODES[14].neighbors = [13]; // U-turn safely around bed!
+MANSION_NAV_NODES[15].neighbors = [12, 13];
+// Mark Secret Library Bookcase edge dynamically via helper instead of unconditional 3<->21
+MANSION_NAV_NODES[3].neighbors = [2];
+MANSION_NAV_NODES[21].neighbors = [20, 62];
+// 65 <-> 69 passes via 4.5,-1.5 arch cleanly without clipping wall
+MANSION_NAV_NODES[67].neighbors = [66, 68, 69];
+MANSION_NAV_NODES[69].neighbors = [65, 67];
+
+const ROOM_NODE_INDICES: number[] = MANSION_NAV_NODES
+  .map((n, idx) => (n.roomOnly ? idx : -1))
+  .filter((idx) => idx >= 0);
+
+// Zero-GC BFS buffers shared safely on main thread
+const bfsQueue = new Int16Array(MANSION_NAV_NODES.length);
+const bfsParent = new Int16Array(MANSION_NAV_NODES.length);
+const bfsVisited = new Uint8Array(MANSION_NAV_NODES.length);
+
+function findNearestNavNode(pos: THREE.Vector3): number {
+  let bestIdx = 0;
+  let bestScore = Infinity;
+  for (let i = 0; i < MANSION_NAV_NODES.length; i++) {
+    const n = MANSION_NAV_NODES[i];
+    if (n.requiresExit && !gameState.exitUnlocked) continue;
+    const dy = Math.abs(n.y - pos.y);
+    // Heavily penalize nodes on different vertical floors
+    const floorPenalty = dy > 2.0 ? dy * 25.0 : dy * 2.0;
+    const d = Math.hypot(n.x - pos.x, n.z - pos.z) + floorPenalty;
+    if (d < bestScore) {
+      bestScore = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function findNextBfsStep(fromPos: THREE.Vector3, toPos: THREE.Vector3, outPos: THREE.Vector3): number {
+  const start = findNearestNavNode(fromPos);
+  const goal = findNearestNavNode(toPos);
+  if (start === goal) {
+    outPos.copy(toPos);
+    return goal;
+  }
+
+  bfsVisited.fill(0);
+  bfsParent.fill(-1);
+  let head = 0;
+  let tail = 0;
+  bfsQueue[tail++] = start;
+  bfsVisited[start] = 1;
+
+  let found = false;
+  while (head < tail) {
+    const cur = bfsQueue[head++];
+    if (cur === goal) {
+      found = true;
+      break;
+    }
+    const curNode = MANSION_NAV_NODES[cur];
+    const neighbors = curNode.neighbors;
+    for (let i = 0; i < neighbors.length; i++) {
+      const nb = neighbors[i];
+      if (bfsVisited[nb]) continue;
+      if (MANSION_NAV_NODES[nb].requiresExit && !gameState.exitUnlocked) continue;
+      bfsVisited[nb] = 1;
+      bfsParent[nb] = cur;
+      bfsQueue[tail++] = nb;
+    }
+    // Dynamic Secret Library Bookcase link (node 3 <-> 21)
+    if ((cur === 3 || cur === 21) && gameState.secretPassageOpen) {
+      const sb = cur === 3 ? 21 : 3;
+      if (!bfsVisited[sb]) {
+        bfsVisited[sb] = 1;
+        bfsParent[sb] = cur;
+        bfsQueue[tail++] = sb;
+      }
+    }
+  }
+
+  if (!found) {
+    outPos.copy(toPos);
+    return start;
+  }
+
+  let step = goal;
+  while (bfsParent[step] !== -1 && bfsParent[step] !== start) {
+    step = bfsParent[step];
+  }
+  const n = MANSION_NAV_NODES[step];
+  outPos.set(n.x, n.y, n.z);
+  return step;
 }
 
 /** Smooth soft radial ground contact shadow texture (created once, zero network requests) */
@@ -261,10 +450,17 @@ export class KalapurGhost {
   private tmpBoxZ = new THREE.Box3();
   private tmpBoxMin = new THREE.Vector3();
   private tmpBoxMax = new THREE.Vector3();
+  private tmpNavStep = new THREE.Vector3();
+  private tmpAltBox = new THREE.Box3();
+  private navGoalIndex = 0;
+  private visitedRooms = new Set<number>();
+  private stuckTimer = 0;
+  private lastStuckCheckPos = new THREE.Vector3();
 
   constructor(waypoints: THREE.Vector3[]) {
     this.waypoints = waypoints;
     this.position = waypoints[0]?.clone() || new THREE.Vector3(0, 4.5, -14);
+    this.lastStuckCheckPos.copy(this.position);
 
     this.mesh = new THREE.Group();
     this.mesh.name = 'KalapurVillain';
@@ -1116,9 +1312,33 @@ export class KalapurGhost {
   }
 
   private selectNextWaypoint() {
-    if (this.waypoints.length === 0) return;
-    this.currentWaypointIndex = (this.currentWaypointIndex + 1) % this.waypoints.length;
-    this.targetPosition.copy(this.waypoints[this.currentWaypointIndex]);
+    // Pick an unvisited room from all accessible rooms across 4 floors so Tatya patrols everywhere cleanly!
+    const candidates = ROOM_NODE_INDICES.filter((idx) => {
+      const node = MANSION_NAV_NODES[idx];
+      if (node.requiresExit && !gameState.exitUnlocked) return false;
+      return !this.visitedRooms.has(idx) && idx !== this.navGoalIndex;
+    });
+    const pool =
+      candidates.length > 0
+        ? candidates
+        : (() => {
+            this.visitedRooms.clear();
+            return ROOM_NODE_INDICES.filter((idx) => {
+              const node = MANSION_NAV_NODES[idx];
+              if (node.requiresExit && !gameState.exitUnlocked) return false;
+              return idx !== this.navGoalIndex;
+            });
+          })();
+
+    if (pool.length > 0) {
+      this.navGoalIndex = pool[Math.floor(Math.random() * pool.length)];
+      this.visitedRooms.add(this.navGoalIndex);
+      const goal = MANSION_NAV_NODES[this.navGoalIndex];
+      this.targetPosition.set(goal.x, goal.y, goal.z);
+    } else if (this.waypoints.length > 0) {
+      this.currentWaypointIndex = (this.currentWaypointIndex + 1) % this.waypoints.length;
+      this.targetPosition.copy(this.waypoints[this.currentWaypointIndex]);
+    }
   }
 
   // AI Update Tick
@@ -1392,28 +1612,30 @@ export class KalapurGhost {
           break;
         }
 
-        // Move toward waypoint or linger eerily
-        const distToWp = this.position.distanceTo(this.targetPosition);
-        if (distToWp < 1.2) {
-          // Standing dead-still in hallway, slowly turning head (unnatural horror presence!)
+        // Move toward current room goal via obstacle-aware nav-graph
+        const distToGoal = Math.hypot(this.position.x - this.targetPosition.x, this.position.z - this.targetPosition.z) +
+          Math.abs(this.position.y - this.targetPosition.y);
+        if (distToGoal < 1.15) {
+          // Standing dead-still in room, slowly turning head (unnatural horror presence!)
           this.currentSpeed = 0;
           const headTurn = Math.sin(this.stateTimer * 2.0) * 0.6;
           this.tatyaHead.rotation.y = headTurn;
           this.headMesh.rotation.y = headTurn;
 
-          if (this.stateTimer > 2.2) {
+          if (this.stateTimer > 1.8) {
             this.stateTimer = 0;
             this.selectNextWaypoint();
           }
         } else {
           this.currentSpeed = this.patrolSpeed * speedMult;
-          this.moveToward(this.targetPosition, delta, colliders);
+          findNextBfsStep(this.position, this.targetPosition, this.tmpNavStep);
+          this.moveToward(this.tmpNavStep, delta, colliders);
         }
         break;
       }
 
       case 'investigate': {
-        this.currentSpeed = this.patrolSpeed * 1.1 * speedMult;
+        this.currentSpeed = this.patrolSpeed * 1.15 * speedMult;
         gameState.ghostState = 'investigate';
         gameState.ghostAlertLevel = 0.5;
 
@@ -1428,9 +1650,10 @@ export class KalapurGhost {
           break;
         }
 
-        this.moveToward(this.targetPosition, delta, colliders);
+        findNextBfsStep(this.position, this.targetPosition, this.tmpNavStep);
+        this.moveToward(this.tmpNavStep, delta, colliders);
 
-        if (this.position.distanceTo(this.targetPosition) < 1.4 || this.stateTimer > 6.5) {
+        if (this.position.distanceTo(this.targetPosition) < 1.4 || this.stateTimer > 8.5) {
           this.state = 'search';
           this.stateTimer = 0;
           // Pick nearest wardrobe/bed hiding place on current floor to inspect!
@@ -1545,8 +1768,15 @@ export class KalapurGhost {
           this.currentSpeed = this.chaseSpeed * speedMult;
         }
 
-        // Move directly toward player / last known tracked position (moveToward blocks Mantra entry)
-        this.moveToward(this.lastKnownPlayerPos, delta, colliders);
+        // Route directly when unobstructed or close on same floor; otherwise use doorway/stair nav-graph so Tatya never slams into walls!
+        const chaseHorizDist = Math.hypot(this.position.x - this.lastKnownPlayerPos.x, this.position.z - this.lastKnownPlayerPos.z);
+        const chaseVertDiff = Math.abs(this.position.y - this.lastKnownPlayerPos.y);
+        if (chaseVertDiff > 1.7 || (!this.hasDirectVision && chaseHorizDist > 2.2)) {
+          findNextBfsStep(this.position, this.lastKnownPlayerPos, this.tmpNavStep);
+          this.moveToward(this.tmpNavStep, delta, colliders);
+        } else {
+          this.moveToward(this.lastKnownPlayerPos, delta, colliders);
+        }
 
         // CLOSE-RANGE KILL ONLY: Never kills inside the Sacred Mantra Shrine or through walls
         const postHorizDist = Math.hypot(this.position.x - playerPos.x, this.position.z - playerPos.z);
@@ -1717,6 +1947,18 @@ export class KalapurGhost {
     this.lastKnownPlayerPos.copy(playerPos);
   }
 
+  private isBoxBlocked(x: number, y: number, z: number, radius: number, colliders: THREE.Box3[]): boolean {
+    if (isInsideMantraSanctuary(x, y, z, radius)) return true;
+    this.tmpBoxMin.set(x - radius, y + 0.12, z - radius);
+    this.tmpBoxMax.set(x + radius, y + 1.78, z + radius);
+    this.tmpAltBox.set(this.tmpBoxMin, this.tmpBoxMax);
+    for (const box of colliders) {
+      if (box.max.y < y + 0.05 || box.min.y > y + 2.0) continue;
+      if (box.intersectsBox(this.tmpAltBox)) return true;
+    }
+    return false;
+  }
+
   private moveToward(target: THREE.Vector3, delta: number, colliders?: THREE.Box3[]) {
     this.tmpMoveDir.copy(target).sub(this.position);
     this.tmpMoveDir.y = 0; // maintain horizontal movement
@@ -1732,73 +1974,82 @@ export class KalapurGhost {
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
     this.mesh.rotation.y += angleDiff * (1 - Math.exp(-8 * delta));
 
-    const stepX = this.tmpMoveDir.x * this.currentSpeed * delta;
-    const stepZ = this.tmpMoveDir.z * this.currentSpeed * delta;
+    const prevX = this.position.x;
+    const prevZ = this.position.z;
+    const stepMag = this.currentSpeed * delta;
+    const stepX = this.tmpMoveDir.x * stepMag;
+    const stepZ = this.tmpMoveDir.z * stepMag;
     const nextX = this.position.x + stepX;
     const nextZ = this.position.z + stepZ;
 
-    // Obstacle & Wall Collision Sliding: Test X and Z independently so villain slides smoothly around obstacles
+    // Obstacle & Wall Collision Sliding + Automatic Wall-Side Unstick Recovery
     if (colliders && colliders.length > 0) {
-      const villainRadius = 0.35;
-      this.tmpBoxMin.set(nextX - villainRadius, this.position.y + 0.1, this.position.z - villainRadius);
-      this.tmpBoxMax.set(nextX + villainRadius, this.position.y + 1.8, this.position.z + villainRadius);
-      this.tmpBoxX.set(this.tmpBoxMin, this.tmpBoxMax);
-
-      this.tmpBoxMin.set(this.position.x - villainRadius, this.position.y + 0.1, nextZ - villainRadius);
-      this.tmpBoxMax.set(this.position.x + villainRadius, this.position.y + 1.8, nextZ + villainRadius);
-      this.tmpBoxZ.set(this.tmpBoxMin, this.tmpBoxMax);
-
-      let collideX = false;
-      let collideZ = false;
-
-      for (const box of colliders) {
-        // Vertical elevation filter: only collide with obstacles on villain's current floor
-        if (box.max.y < this.position.y || box.min.y > this.position.y + 2.0) {
-          continue;
-        }
-        if (box.intersectsBox(this.tmpBoxX)) collideX = true;
-        if (box.intersectsBox(this.tmpBoxZ)) collideZ = true;
-      }
-
-      // Sacred Mantra Barrier: block Ghost/Tatya from stepping inside Puja Prayer Shrine
-      if (isInsideMantraSanctuary(nextX, this.position.y, this.position.z, 0.35)) collideX = true;
-      if (isInsideMantraSanctuary(this.position.x, this.position.y, nextZ, 0.35)) collideZ = true;
+      const villainRadius = 0.34;
+      const collideX = this.isBoxBlocked(nextX, this.position.y, this.position.z, villainRadius, colliders);
+      const collideZ = this.isBoxBlocked(this.position.x, this.position.y, nextZ, villainRadius, colliders);
 
       if (!collideX) this.position.x = nextX;
       if (!collideZ) this.position.z = nextZ;
 
-      // If blocked along primary chase/investigate corner, sidestep smoothly along perpendicular tangent
-      if (collideX && collideZ) {
-        if (this.state === 'patrol') {
-          this.selectNextWaypoint();
-        } else {
-          const stepMag = this.currentSpeed * delta * 0.85;
-          const sideX = -this.tmpMoveDir.z * this.chaseSteerSign * stepMag;
-          const sideZ = this.tmpMoveDir.x * this.chaseSteerSign * stepMag;
-          this.tmpBoxMin.set(this.position.x + sideX - villainRadius, this.position.y + 0.1, this.position.z + sideZ - villainRadius);
-          this.tmpBoxMax.set(this.position.x + sideX + villainRadius, this.position.y + 1.8, this.position.z + sideZ + villainRadius);
-          this.tmpBoxX.set(this.tmpBoxMin, this.tmpBoxMax);
-          let sideBlocked = isInsideMantraSanctuary(this.position.x + sideX, this.position.y, this.position.z + sideZ, 0.35);
-          if (!sideBlocked) {
-            for (const box of colliders) {
-              if (box.max.y < this.position.y || box.min.y > this.position.y + 2.0) continue;
-              if (box.intersectsBox(this.tmpBoxX)) {
-                sideBlocked = true;
-                break;
-              }
-            }
+      const movedDist = Math.hypot(this.position.x - prevX, this.position.z - prevZ);
+
+      // If any wall axis blocked progress heavily, slide cleanly along open perpendicular / diagonal radial angles
+      if ((collideX || collideZ) && movedDist < stepMag * 0.25) {
+        const baseAng = Math.atan2(this.tmpMoveDir.z, this.tmpMoveDir.x);
+        const offsets = [
+          this.chaseSteerSign * (Math.PI / 4),
+          -this.chaseSteerSign * (Math.PI / 4),
+          this.chaseSteerSign * (Math.PI / 2),
+          -this.chaseSteerSign * (Math.PI / 2),
+          this.chaseSteerSign * (Math.PI * 0.75),
+          -this.chaseSteerSign * (Math.PI * 0.75),
+        ];
+        let escaped = false;
+        for (const off of offsets) {
+          const ang = baseAng + off;
+          const tx = this.position.x + Math.cos(ang) * stepMag;
+          const tz = this.position.z + Math.sin(ang) * stepMag;
+          if (!this.isBoxBlocked(tx, this.position.y, tz, villainRadius, colliders)) {
+            this.position.x = tx;
+            this.position.z = tz;
+            escaped = true;
+            break;
           }
-          if (!sideBlocked) {
-            this.position.x += sideX;
-            this.position.z += sideZ;
-          } else {
-            this.chaseSteerSign *= -1;
+        }
+        if (!escaped && collideX && collideZ) {
+          this.chaseSteerSign *= -1;
+        }
+      }
+
+      // Hard Stuck Guard: if villain moved < 0.18m over 0.55s, pull straight onto nearest open nav node or flip room goal
+      this.stuckTimer += delta;
+      if (this.stuckTimer >= 0.55) {
+        const netProgress = Math.hypot(
+          this.position.x - this.lastStuckCheckPos.x,
+          this.position.z - this.lastStuckCheckPos.z
+        );
+        this.lastStuckCheckPos.copy(this.position);
+        this.stuckTimer = 0;
+
+        if (netProgress < 0.18) {
+          const nearIdx = findNearestNavNode(this.position);
+          const nearNode = MANSION_NAV_NODES[nearIdx];
+          this.chaseSteerSign *= -1;
+          const pullDx = nearNode.x - this.position.x;
+          const pullDz = nearNode.z - this.position.z;
+          const pullLen = Math.hypot(pullDx, pullDz);
+          if (pullLen > 0.25) {
+            this.position.x += (pullDx / pullLen) * Math.min(0.7, pullLen);
+            this.position.z += (pullDz / pullLen) * Math.min(0.7, pullLen);
+          }
+          if (this.state === 'patrol') {
+            this.selectNextWaypoint();
           }
         }
       }
     } else {
-      if (!isInsideMantraSanctuary(nextX, this.position.y, this.position.z, 0.35)) this.position.x = nextX;
-      if (!isInsideMantraSanctuary(this.position.x, this.position.y, nextZ, 0.35)) this.position.z = nextZ;
+      if (!isInsideMantraSanctuary(nextX, this.position.y, this.position.z, 0.34)) this.position.x = nextX;
+      if (!isInsideMantraSanctuary(this.position.x, this.position.y, nextZ, 0.34)) this.position.z = nextZ;
     }
 
     // FIRMLY LOCK TO FLOOR ELEVATION (Stairs and floors) - NEVER FLY!
@@ -1823,8 +2074,12 @@ export class KalapurGhost {
     if (this.waypoints.length > 0) {
       this.position.copy(this.waypoints[0]);
       this.mesh.position.copy(this.position);
-      this.targetPosition.copy(this.waypoints[1] || this.waypoints[0]);
     }
+    this.visitedRooms.clear();
+    this.navGoalIndex = 0;
+    this.selectNextWaypoint();
+    this.lastStuckCheckPos.copy(this.position);
+    this.stuckTimer = 0;
     this.mesh.rotation.y = 0;
     this.tatyaHead.rotation.set(0, 0, 0);
     this.tatyaBodyGroup.rotation.set(0, 0, 0);
@@ -1842,5 +2097,644 @@ export class KalapurGhost {
     this.isChantingDialogue = false;
     this.lastSpottedDialogueTime = 0;
     this.breakerSabotageTimer = 55 + Math.random() * 35;
+  }
+}
+
+// =========================================================================
+// SIDE GHOST PARTNER OF TATYA VINCHOO: PORCELAIN VICTORIAN HORROR DOLL
+// (Modeled after attached porcelain doll: cracked pale face, wide eerie
+// icy-blue eyes in smoky sockets, crimson cheeks, dark smile, braided
+// pigtails with red ribbons, white ruffled Victorian gown & crimson sash)
+// =========================================================================
+export class KalapurPartnerDoll {
+  public mesh: THREE.Group;
+  public state: GhostState = 'patrol';
+  public position: THREE.Vector3;
+  private targetPosition: THREE.Vector3 = new THREE.Vector3();
+
+  public patrolSpeed = 2.15;
+  public chaseSpeed = 4.0;
+  public currentSpeed = 2.15;
+
+  private stateTimer = 0;
+  public stunTimer = 0;
+  private chaseSteerSign = -1;
+  private lastKnownPlayerPos: THREE.Vector3 = new THREE.Vector3();
+  private hasDirectVision = false;
+  private footstepTimer = 0;
+  private lastAlertedTime = 0;
+  private navGoalIndex = 32; // Starts on Ground North Trophy Hall to cover lower/upper wings cleanly!
+  private visitedRooms = new Set<number>();
+  private stuckTimer = 0;
+  private lastStuckCheckPos = new THREE.Vector3();
+
+  // Articulated rig
+  private bodyGroup: THREE.Group;
+  private headGroup: THREE.Group;
+  private leftArm: THREE.Group;
+  private rightArm: THREE.Group;
+  private irisMat!: THREE.MeshStandardMaterial;
+  private eyesLight: THREE.PointLight;
+
+  // Scratch zero-GC helpers
+  private tmpDir = new THREE.Vector3();
+  private tmpToPlayer = new THREE.Vector3();
+  private tmpRayOrigin = new THREE.Vector3();
+  private tmpRay = new THREE.Ray();
+  private tmpRayHit = new THREE.Vector3();
+  private tmpMoveDir = new THREE.Vector3();
+  private tmpBoxMin = new THREE.Vector3();
+  private tmpBoxMax = new THREE.Vector3();
+  private tmpAltBox = new THREE.Box3();
+  private tmpNavStep = new THREE.Vector3();
+
+  constructor() {
+    this.position = new THREE.Vector3(0, 0, -13.5);
+    this.lastStuckCheckPos.copy(this.position);
+
+    this.mesh = new THREE.Group();
+    this.mesh.name = 'KalapurPartnerDoll';
+    this.mesh.position.copy(this.position);
+
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    this.mesh.add(shadow);
+
+    const faceTex = createPartnerDollFaceTexture();
+    const crackBump = createPartnerCrackBumpTexture();
+    const dressTex = createPartnerVictorianDressTexture();
+
+    const porcelainSkinMat = new THREE.MeshStandardMaterial({
+      color: 0xe6dfd6,
+      bumpMap: crackBump,
+      bumpScale: 0.014,
+      roughness: 0.34,
+      metalness: 0.06,
+    });
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      bumpMap: crackBump,
+      bumpScale: 0.012,
+      roughness: 0.32,
+      metalness: 0.05,
+    });
+    const dressMat = new THREE.MeshStandardMaterial({
+      map: dressTex,
+      roughness: 0.82,
+      metalness: 0.02,
+    });
+    const crimsonSashMat = new THREE.MeshStandardMaterial({
+      color: 0x8b0e1a,
+      roughness: 0.62,
+      metalness: 0.08,
+    });
+    const pigtailHairMat = new THREE.MeshStandardMaterial({
+      color: 0x4b382c,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const whiteScleraMat = new THREE.MeshStandardMaterial({ color: 0xebe6de, roughness: 0.14 });
+    this.irisMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.55,
+      roughness: 0.15,
+    });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
+
+    this.bodyGroup = new THREE.Group();
+    this.mesh.add(this.bodyGroup);
+
+    // 1. Long White Victorian Ruffled Skirt (Lathe with subtle vertical pleats from Y=0.05 up to waist Y=0.92)
+    const skirtProfile = [
+      new THREE.Vector2(0.42, 0.04),
+      new THREE.Vector2(0.39, 0.25),
+      new THREE.Vector2(0.32, 0.55),
+      new THREE.Vector2(0.22, 0.84),
+      new THREE.Vector2(0.16, 0.94),
+    ];
+    const skirtGeo = new THREE.LatheGeometry(skirtProfile, 24);
+    applyClothPleats(skirtGeo, 0.018, 9, 0.04, 0.94);
+    const skirtMesh = new THREE.Mesh(skirtGeo, dressMat);
+    skirtMesh.castShadow = true;
+    this.bodyGroup.add(skirtMesh);
+
+    // Upper Fitted Victorian Bodice + Puffed Chest Ruffle Collar
+    const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.185, 0.44, 16), dressMat);
+    bodice.position.set(0, 1.13, 0);
+    bodice.castShadow = true;
+    this.bodyGroup.add(bodice);
+
+    const laceCollar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.032, 8, 18), dressMat);
+    laceCollar.rotation.x = Math.PI / 2;
+    laceCollar.position.set(0, 1.33, 0.01);
+    this.bodyGroup.add(laceCollar);
+
+    // Crimson Waist Sash + Trailing Side Bow
+    const waistSash = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.182, 0.11, 18), crimsonSashMat);
+    waistSash.position.set(0, 0.94, 0);
+    this.bodyGroup.add(waistSash);
+
+    for (const sOff of [-0.07, 0.07]) {
+      const ribbonTail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.016), crimsonSashMat);
+      ribbonTail.position.set(0.13 + sOff * 0.4, 0.77, 0.09);
+      ribbonTail.rotation.set(0.18, 0.2, sOff * 1.4);
+      this.bodyGroup.add(ribbonTail);
+    }
+
+    // Neck & Sculpted Porcelain Doll Head
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.16, 12), porcelainSkinMat);
+    neck.position.set(0, 1.41, 0);
+    this.bodyGroup.add(neck);
+
+    this.headGroup = new THREE.Group();
+    this.headGroup.position.set(0, 1.62, 0.01);
+
+    const craniumGeo = new THREE.SphereGeometry(0.24, 30, 24, -Math.PI / 2, Math.PI * 2);
+    const cranium = new THREE.Mesh(craniumGeo, faceMat);
+    cranium.scale.set(1.0, 1.08, 1.02);
+    cranium.castShadow = true;
+    this.headGroup.add(cranium);
+
+    // 3D Glossy Wide Icy-Blue Doll Eyes (matching attached close-up!)
+    for (const side of [-1, 1]) {
+      const eyeSocket = new THREE.Group();
+      eyeSocket.position.set(side * 0.082, 0.035, 0.205);
+
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 12), whiteScleraMat);
+      sclera.scale.set(1.0, 0.95, 0.75);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), this.irisMat);
+      iris.position.z = 0.024;
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), pupilMat);
+      pupil.position.z = 0.043;
+      eyeSocket.add(sclera, iris, pupil);
+      this.headGroup.add(eyeSocket);
+    }
+
+    // Wispy Ash-Brown Crown Hair + Forehead Bangs
+    const crownCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.254, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      pigtailHairMat
+    );
+    crownCap.position.set(0, 0.035, -0.025);
+    crownCap.rotation.x = -0.18;
+    this.headGroup.add(crownCap);
+
+    for (let b = -4; b <= 4; b++) {
+      const bang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 7), pigtailHairMat);
+      bang.position.set(b * 0.036, 0.175, 0.19 - Math.abs(b) * 0.012);
+      bang.rotation.set(Math.PI - 0.35, 0, b * 0.14);
+      this.headGroup.add(bang);
+    }
+
+    // Twin Braided Pigtails + Bright Crimson Ribbons & Shoulder Bows (signature look from user photo!)
+    for (const side of [-1, 1]) {
+      const ribbonBow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.045), crimsonSashMat);
+      ribbonBow.position.set(side * 0.22, -0.06, 0.05);
+      ribbonBow.rotation.z = side * -0.45;
+      this.headGroup.add(ribbonBow);
+
+      for (let seg = 0; seg < 4; seg++) {
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.052 - seg * 0.006, 10, 8), pigtailHairMat);
+        bead.scale.set(0.95, 1.35, 0.9);
+        bead.position.set(side * (0.215 - seg * 0.012), -0.08 - seg * 0.078, 0.06 + seg * 0.022);
+        this.headGroup.add(bead);
+      }
+
+      const bottomTie = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.012, 6, 12), crimsonSashMat);
+      bottomTie.rotation.x = Math.PI / 2;
+      bottomTie.position.set(side * 0.185, -0.34, 0.11);
+      this.headGroup.add(bottomTie);
+    }
+
+    this.bodyGroup.add(this.headGroup);
+
+    // Puffed White Victorian Sleeves + Porcelain Doll Hands
+    const buildDollArm = (side: -1 | 1): THREE.Group => {
+      const armPivot = new THREE.Group();
+      armPivot.position.set(side * 0.21, 1.29, 0.02);
+
+      const shoulderBow = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.06), crimsonSashMat);
+      shoulderBow.position.set(side * 0.01, 0.03, 0.04);
+      armPivot.add(shoulderBow);
+
+      const puffSleeve = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), dressMat);
+      puffSleeve.position.set(side * 0.03, -0.04, 0.01);
+      const forearmSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.34, 12), dressMat);
+      forearmSleeve.position.set(side * 0.04, -0.24, 0.04);
+      forearmSleeve.rotation.x = -0.25;
+
+      const dollHand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), porcelainSkinMat);
+      dollHand.scale.set(0.85, 1.15, 0.9);
+      dollHand.position.set(side * 0.04, -0.43, 0.09);
+
+      armPivot.add(puffSleeve, forearmSleeve, dollHand);
+      return armPivot;
+    };
+
+    this.leftArm = buildDollArm(-1);
+    this.rightArm = buildDollArm(1);
+    this.bodyGroup.add(this.leftArm, this.rightArm);
+
+    // Subtle localized icy-blue eye gleam (shifts crimson in chase!)
+    this.eyesLight = new THREE.PointLight(0x38bdf8, 0.42, 2.6, 2.2);
+    this.eyesLight.position.set(0, 1.66, 0.42);
+    this.mesh.add(this.eyesLight);
+
+    this.selectNextWaypoint();
+  }
+
+  private selectNextWaypoint() {
+    const candidates = ROOM_NODE_INDICES.filter((idx) => {
+      const node = MANSION_NAV_NODES[idx];
+      if (node.requiresExit && !gameState.exitUnlocked) return false;
+      return !this.visitedRooms.has(idx) && idx !== this.navGoalIndex;
+    });
+    const pool =
+      candidates.length > 0
+        ? candidates
+        : (() => {
+            this.visitedRooms.clear();
+            return ROOM_NODE_INDICES.filter((idx) => {
+              const node = MANSION_NAV_NODES[idx];
+              if (node.requiresExit && !gameState.exitUnlocked) return false;
+              return idx !== this.navGoalIndex;
+            });
+          })();
+    if (pool.length > 0) {
+      this.navGoalIndex = pool[Math.floor(Math.random() * pool.length)];
+      this.visitedRooms.add(this.navGoalIndex);
+      const goal = MANSION_NAV_NODES[this.navGoalIndex];
+      this.targetPosition.set(goal.x, goal.y, goal.z);
+    }
+  }
+
+  public investigatePosition(pos: THREE.Vector3) {
+    if (this.state === 'chase') return;
+    this.state = 'investigate';
+    this.stateTimer = 0;
+    this.targetPosition.copy(pos);
+  }
+
+  public stun(duration = 9.0) {
+    this.stunTimer = Math.max(this.stunTimer, duration);
+    this.state = 'patrol';
+    this.eyesLight.color.setHex(0xf59e0b);
+  }
+
+  public resetToStart() {
+    this.position.set(0, 0, -13.5);
+    this.mesh.position.copy(this.position);
+    this.lastStuckCheckPos.copy(this.position);
+    this.stuckTimer = 0;
+    this.visitedRooms.clear();
+    this.selectNextWaypoint();
+    this.state = 'patrol';
+    this.stateTimer = 0;
+    this.stunTimer = 0;
+    this.hasDirectVision = false;
+    this.eyesLight.color.setHex(0x38bdf8);
+    this.eyesLight.intensity = 0.42;
+    this.irisMat.color.setHex(0x38bdf8);
+    this.irisMat.emissive.setHex(0x0284c7);
+    this.headGroup.rotation.set(0, 0, 0);
+    this.bodyGroup.rotation.set(0, 0, 0);
+  }
+
+  public update(
+    delta: number,
+    playerPos: THREE.Vector3,
+    isPlayerHiding: boolean,
+    isPlayerSprinting: boolean,
+    isPlayerCrouching: boolean,
+    isPlayerMoving: boolean,
+    isFlashlightOn: boolean,
+    colliders: THREE.Box3[],
+    onCatchPlayer: () => void,
+    tatyaGhost: KalapurGhost,
+    interactives?: InteractiveObject[]
+  ) {
+    this.stateTimer += delta;
+    const diff = gameState.settings.difficulty || 'normal';
+    const dayScale = 1 + (gameState.currentDay - 1) * 0.08;
+    const speedMult = (diff === 'hardcore' ? 1.22 : diff === 'nightmare' ? 1.1 : 1.0) * dayScale;
+
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - delta);
+      this.currentSpeed = 0;
+      this.headGroup.rotation.z = Math.sin(performance.now() * 0.045) * 0.16;
+      this.headGroup.rotation.x = 0.32;
+      if (this.stunTimer === 0) {
+        this.eyesLight.color.setHex(0x38bdf8);
+        this.headGroup.rotation.x = 0;
+      }
+      return;
+    }
+
+    // Open unlocked interior doors in path
+    if (interactives) {
+      for (const item of interactives) {
+        if (item.type === 'door' && !item.isOpen && item.doorId !== 'exitDoor') {
+          if (this.position.distanceTo(item.position) < 2.0) {
+            item.isOpen = true;
+            item.mesh.rotation.y = Math.PI / 2;
+            item.mesh.userData.targetRotY = Math.PI / 2;
+            soundManager.playDoorSound(true);
+          }
+        }
+      }
+    }
+
+    // Eerie porcelain doll animations
+    const t = performance.now() * 0.001;
+    const stride = this.state === 'chase' ? 9.5 : 5.2;
+    this.bodyGroup.position.y = Math.abs(Math.sin(t * stride)) * 0.025;
+    this.bodyGroup.rotation.x = this.state === 'chase' ? 0.14 : 0.03;
+    this.headGroup.rotation.z = Math.sin(t * 2.4) * (this.state === 'chase' ? 0.2 : 0.11);
+    if (this.state === 'chase') {
+      this.leftArm.rotation.x = -0.85 + Math.sin(t * stride) * 0.2;
+      this.rightArm.rotation.x = -0.85 - Math.sin(t * stride) * 0.2;
+      this.irisMat.color.setHex(0xff3333);
+      this.irisMat.emissive.setHex(0xdc2626);
+      this.irisMat.emissiveIntensity = 1.65;
+      this.eyesLight.color.setHex(0xff2200);
+      this.eyesLight.intensity = 1.25;
+    } else {
+      this.leftArm.rotation.x = -0.22 + Math.sin(t * stride) * 0.18;
+      this.rightArm.rotation.x = -0.22 - Math.sin(t * stride) * 0.18;
+      this.irisMat.color.setHex(0x38bdf8);
+      this.irisMat.emissive.setHex(0x0284c7);
+      this.irisMat.emissiveIntensity = 0.55;
+      this.eyesLight.color.setHex(0x38bdf8);
+      this.eyesLight.intensity = 0.42;
+    }
+
+    // Respect Puja Shrine Sanctuary barrier
+    if (isInsideMantraSanctuary(this.position.x, this.position.y, this.position.z, 0.15)) {
+      if (this.position.x - 5.7 <= this.position.z - 10.1) this.position.x = 5.45;
+      else this.position.z = 9.9;
+      this.mesh.position.set(this.position.x, this.position.y, this.position.z);
+    }
+
+    const distToPlayer = this.position.distanceTo(playerPos);
+    const horizDist = Math.hypot(this.position.x - playerPos.x, this.position.z - playerPos.z);
+    const vertDiff = Math.abs(this.position.y + 1.0 - playerPos.y);
+    const playerInMantra = isInsideMantraSanctuary(playerPos.x, playerPos.y - 1.6, playerPos.z, 0.05);
+
+    this.footstepTimer += delta;
+    if (this.footstepTimer > (this.state === 'chase' ? 0.34 : 0.62)) {
+      this.footstepTimer = 0;
+      if (distToPlayer < 18) {
+        const pan = Math.max(-1, Math.min(1, (this.position.x - playerPos.x) / 10));
+        soundManager.playGhostStep(pan, distToPlayer / 22);
+      }
+    }
+
+    const noiseRadius = !isPlayerHiding && isPlayerMoving
+      ? (isPlayerSprinting ? 9.5 : !isPlayerCrouching ? 3.2 : 0)
+      : 0;
+    const hearsNoise = noiseRadius > 0 && distToPlayer <= noiseRadius;
+    this.hasDirectVision = !isPlayerHiding && this.checkVision(playerPos, colliders, distToPlayer, isFlashlightOn, isPlayerCrouching);
+
+    switch (this.state) {
+      case 'patrol': {
+        this.currentSpeed = this.patrolSpeed * speedMult;
+        if (hearsNoise) {
+          this.investigatePosition(playerPos);
+          break;
+        }
+        if (this.hasDirectVision) {
+          this.triggerAlertChase(playerPos, tatyaGhost);
+          break;
+        }
+
+        // Occasionally flank Tatya's wing (~35% chance) so they behave as partners across rooms without hugging identically
+        const distToGoal = Math.hypot(this.position.x - this.targetPosition.x, this.position.z - this.targetPosition.z) +
+          Math.abs(this.position.y - this.targetPosition.y);
+        if (distToGoal < 1.2) {
+          this.currentSpeed = 0;
+          this.headGroup.rotation.y = Math.sin(this.stateTimer * 2.6) * 0.65;
+          if (this.stateTimer > 1.5) {
+            this.stateTimer = 0;
+            this.selectNextWaypoint();
+          }
+        } else {
+          this.headGroup.rotation.y = THREE.MathUtils.damp(this.headGroup.rotation.y, 0, 8, delta);
+          findNextBfsStep(this.position, this.targetPosition, this.tmpNavStep);
+          this.moveToward(this.tmpNavStep, delta, colliders, tatyaGhost.position);
+        }
+        break;
+      }
+
+      case 'investigate': {
+        this.currentSpeed = this.patrolSpeed * 1.15 * speedMult;
+        if (hearsNoise && distToPlayer < 8.0) this.targetPosition.copy(playerPos);
+        if (this.hasDirectVision) {
+          this.triggerAlertChase(playerPos, tatyaGhost);
+          break;
+        }
+        findNextBfsStep(this.position, this.targetPosition, this.tmpNavStep);
+        this.moveToward(this.tmpNavStep, delta, colliders, tatyaGhost.position);
+        if (this.position.distanceTo(this.targetPosition) < 1.3 || this.stateTimer > 7.5) {
+          this.state = 'patrol';
+          this.stateTimer = 0;
+          this.selectNextWaypoint();
+        }
+        break;
+      }
+
+      case 'chase': {
+        this.currentSpeed = this.chaseSpeed * speedMult;
+        if (isPlayerHiding) {
+          if (!playerInMantra && horizDist < 1.55 && vertDiff < 1.8) {
+            onCatchPlayer();
+            return;
+          }
+          this.state = 'patrol';
+          this.stateTimer = 0;
+          this.selectNextWaypoint();
+          break;
+        }
+        if (playerInMantra && isInsideMantraSanctuary(this.position.x, this.position.y, this.position.z, 1.35)) {
+          if (this.stateTimer > 2.0) {
+            this.state = 'patrol';
+            this.stateTimer = 0;
+            this.selectNextWaypoint();
+          }
+          break;
+        }
+        if (this.hasDirectVision || hearsNoise) {
+          this.lastKnownPlayerPos.copy(playerPos);
+          if (!playerInMantra) this.stateTimer = 0;
+        }
+
+        const cHoriz = Math.hypot(this.position.x - this.lastKnownPlayerPos.x, this.position.z - this.lastKnownPlayerPos.z);
+        const cVert = Math.abs(this.position.y - this.lastKnownPlayerPos.y);
+        if (cVert > 1.7 || (!this.hasDirectVision && cHoriz > 2.2)) {
+          findNextBfsStep(this.position, this.lastKnownPlayerPos, this.tmpNavStep);
+          this.moveToward(this.tmpNavStep, delta, colliders, tatyaGhost.position);
+        } else {
+          this.moveToward(this.lastKnownPlayerPos, delta, colliders, tatyaGhost.position);
+        }
+
+        const postHoriz = Math.hypot(this.position.x - playerPos.x, this.position.z - playerPos.z);
+        const postVert = Math.abs(this.position.y + 1.0 - playerPos.y);
+        if (!playerInMantra && postHoriz < 1.35 && postVert < 1.8 && this.hasReach(playerPos, colliders, postHoriz)) {
+          onCatchPlayer();
+          return;
+        }
+        if (!this.hasDirectVision && (this.stateTimer > 6.0 || (cHoriz < 1.0 && this.stateTimer > 1.4))) {
+          this.state = 'patrol';
+          this.stateTimer = 0;
+          this.selectNextWaypoint();
+        }
+        break;
+      }
+    }
+  }
+
+  private triggerAlertChase(playerPos: THREE.Vector3, tatyaGhost: KalapurGhost) {
+    if (this.state !== 'chase') {
+      const now = performance.now();
+      if (now - this.lastAlertedTime > 9000) {
+        this.lastAlertedTime = now;
+        soundManager.playPartnerDollLaugh(0);
+        gameState.showSubtitle("PORCELAIN DOLL SPOTTED YOU! 'TATYA, LOOK WHO IS HERE!'", 3800);
+        tatyaGhost.investigatePosition(playerPos);
+      }
+    }
+    this.state = 'chase';
+    this.stateTimer = 0;
+    this.lastKnownPlayerPos.copy(playerPos);
+  }
+
+  private checkVision(
+    playerPos: THREE.Vector3,
+    colliders: THREE.Box3[],
+    dist: number,
+    isFlashlightOn: boolean,
+    isPlayerCrouching: boolean
+  ): boolean {
+    if (Math.abs(playerPos.y - 1.2 - this.position.y) > 2.5) return false;
+    const maxDist = isFlashlightOn ? 12.5 : isPlayerCrouching ? 4.2 : 8.5;
+    if (dist > maxDist) return false;
+
+    this.mesh.getWorldDirection(this.tmpDir);
+    this.tmpDir.y = 0;
+    if (this.tmpDir.lengthSq() > 0.0001) this.tmpDir.normalize();
+    this.tmpToPlayer.set(playerPos.x - this.position.x, 0, playerPos.z - this.position.z);
+    const hDist = this.tmpToPlayer.length();
+    if (hDist > 0.001) this.tmpToPlayer.divideScalar(hDist);
+    if (hDist > 2.4 && this.tmpDir.dot(this.tmpToPlayer) < 0.25) return false;
+
+    return this.hasReach(playerPos, colliders, hDist);
+  }
+
+  private hasReach(playerPos: THREE.Vector3, colliders: THREE.Box3[], horizDist: number): boolean {
+    if (horizDist < 0.45) return true;
+    this.tmpRayOrigin.set(this.position.x, this.position.y + 1.35, this.position.z);
+    this.tmpToPlayer.set(playerPos.x - this.tmpRayOrigin.x, playerPos.y - 0.2 - this.tmpRayOrigin.y, playerPos.z - this.tmpRayOrigin.z);
+    const len = this.tmpToPlayer.length();
+    if (len < 0.01) return true;
+    this.tmpToPlayer.divideScalar(len);
+    this.tmpRay.set(this.tmpRayOrigin, this.tmpToPlayer);
+    for (const box of colliders) {
+      if (box.max.y < this.position.y + 0.1 || box.min.y > this.position.y + 2.1) continue;
+      const hit = this.tmpRay.intersectBox(box, this.tmpRayHit);
+      if (hit && this.tmpRayOrigin.distanceTo(hit) < len - 0.25) return false;
+    }
+    return true;
+  }
+
+  private isBlocked(x: number, y: number, z: number, r: number, colliders: THREE.Box3[]): boolean {
+    if (isInsideMantraSanctuary(x, y, z, r)) return true;
+    this.tmpBoxMin.set(x - r, y + 0.12, z - r);
+    this.tmpBoxMax.set(x + r, y + 1.75, z + r);
+    this.tmpAltBox.set(this.tmpBoxMin, this.tmpBoxMax);
+    for (const box of colliders) {
+      if (box.max.y < y + 0.05 || box.min.y > y + 2.0) continue;
+      if (box.intersectsBox(this.tmpAltBox)) return true;
+    }
+    return false;
+  }
+
+  private moveToward(target: THREE.Vector3, delta: number, colliders: THREE.Box3[], partnerPos: THREE.Vector3) {
+    this.tmpMoveDir.copy(target).sub(this.position);
+    this.tmpMoveDir.y = 0;
+    const dist = this.tmpMoveDir.length();
+    if (dist < 0.05) return;
+    this.tmpMoveDir.normalize();
+
+    // Soft separation from Tatya so they flank naturally without overlapping meshes
+    const sepDx = this.position.x - partnerPos.x;
+    const sepDz = this.position.z - partnerPos.z;
+    const sepDist = Math.hypot(sepDx, sepDz);
+    if (sepDist > 0.01 && sepDist < 1.35 && Math.abs(this.position.y - partnerPos.y) < 1.5) {
+      const push = (1.35 - sepDist) * 0.45;
+      this.tmpMoveDir.x += (sepDx / sepDist) * push;
+      this.tmpMoveDir.z += (sepDz / sepDist) * push;
+      this.tmpMoveDir.normalize();
+    }
+
+    const targetAngle = Math.atan2(this.tmpMoveDir.x, this.tmpMoveDir.z);
+    let angleDiff = targetAngle - this.mesh.rotation.y;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    this.mesh.rotation.y += angleDiff * (1 - Math.exp(-9 * delta));
+
+    const prevX = this.position.x;
+    const prevZ = this.position.z;
+    const stepMag = this.currentSpeed * delta;
+    const nextX = this.position.x + this.tmpMoveDir.x * stepMag;
+    const nextZ = this.position.z + this.tmpMoveDir.z * stepMag;
+    const r = 0.30;
+
+    const cX = this.isBlocked(nextX, this.position.y, this.position.z, r, colliders);
+    const cZ = this.isBlocked(this.position.x, this.position.y, nextZ, r, colliders);
+    if (!cX) this.position.x = nextX;
+    if (!cZ) this.position.z = nextZ;
+
+    if ((cX || cZ) && Math.hypot(this.position.x - prevX, this.position.z - prevZ) < stepMag * 0.25) {
+      const baseAng = Math.atan2(this.tmpMoveDir.z, this.tmpMoveDir.x);
+      for (const off of [this.chaseSteerSign * 0.8, -this.chaseSteerSign * 0.8, this.chaseSteerSign * 1.57, -this.chaseSteerSign * 1.57]) {
+        const tx = this.position.x + Math.cos(baseAng + off) * stepMag;
+        const tz = this.position.z + Math.sin(baseAng + off) * stepMag;
+        if (!this.isBlocked(tx, this.position.y, tz, r, colliders)) {
+          this.position.x = tx;
+          this.position.z = tz;
+          break;
+        }
+      }
+    }
+
+    this.stuckTimer += delta;
+    if (this.stuckTimer >= 0.55) {
+      const moved = Math.hypot(this.position.x - this.lastStuckCheckPos.x, this.position.z - this.lastStuckCheckPos.z);
+      this.lastStuckCheckPos.copy(this.position);
+      this.stuckTimer = 0;
+      if (moved < 0.18) {
+        const n = MANSION_NAV_NODES[findNearestNavNode(this.position)];
+        this.chaseSteerSign *= -1;
+        const pdx = n.x - this.position.x;
+        const pdz = n.z - this.position.z;
+        const plen = Math.hypot(pdx, pdz);
+        if (plen > 0.25) {
+          this.position.x += (pdx / plen) * Math.min(0.65, plen);
+          this.position.z += (pdz / plen) * Math.min(0.65, plen);
+        }
+        if (this.state === 'patrol') this.selectNextWaypoint();
+      }
+    }
+
+    const floorY = getMansionFloorHeight(this.position.x, this.position.z, this.position.y);
+    this.position.y = THREE.MathUtils.damp(this.position.y, floorY, 14, delta);
+    this.mesh.position.set(this.position.x, this.position.y, this.position.z);
   }
 }
