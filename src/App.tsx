@@ -10,7 +10,7 @@ import { RateUsModal, loadSavedRating, SavedPlayerRating } from './components/Ra
 import { OwnerDashboardModal } from './components/OwnerDashboardModal';
 import { AppSplashLoader } from './components/AppSplashLoader';
 import { GameErrorBoundary } from './components/GameErrorBoundary';
-import { usePWA, detectIsStandalone } from './hooks/usePWA';
+import { usePWA } from './hooks/usePWA';
 import { recordInstallEvent } from './services/analyticsService';
 import {
   DEFAULT_MONETIZATION_CONFIG,
@@ -28,8 +28,7 @@ const GameCanvas = lazy(() =>
 type GameMode = 'landing' | 'intro' | 'menu' | 'playing' | 'paused' | 'ending';
 
 export default function App() {
-  const [mode, setMode] = useState<GameMode>(() => (detectIsStandalone() ? 'intro' : 'landing'));
-  const [showInitialSplash, setShowInitialSplash] = useState<boolean>(() => detectIsStandalone());
+  const [mode, setMode] = useState<GameMode>('landing');
   const [sessionKey, setSessionKey] = useState(0);
   const [isContinueSession, setIsContinueSession] = useState(false);
   const [currentInteractive, setCurrentInteractive] = useState<InteractiveObject | null>(null);
@@ -65,12 +64,6 @@ export default function App() {
     if (rootEl) rootEl.dataset.kalapurMounted = '1';
   }, []);
 
-  // Brief branded app splash transition when opened as installed standalone PWA
-  useEffect(() => {
-    if (!showInitialSplash) return;
-    const timer = window.setTimeout(() => setShowInitialSplash(false), 650);
-    return () => window.clearTimeout(timer);
-  }, [showInitialSplash]);
 
   // Keep body scroll & touch-action matched cleanly to landing vs 3D gameplay
   useEffect(() => {
@@ -197,10 +190,6 @@ export default function App() {
     }
   }, [promptNativeInstall]);
 
-  if (showInitialSplash) {
-    return <AppSplashLoader message="Launching Standalone App..." />;
-  }
-
   if (mode === 'landing') {
     return (
       <>
@@ -273,14 +262,10 @@ export default function App() {
             onPlay={handleStartPlay}
             onContinue={handleContinue}
             onReplayIntro={handleReplayIntro}
-            onBackToWebsite={
-              isStandalone
-                ? undefined
-                : () => {
-                    soundManager.stopSongTrack();
-                    setMode('landing');
-                  }
-            }
+            onBackToWebsite={() => {
+              soundManager.stopSongTrack();
+              setMode('landing');
+            }}
             onInstallApp={!isInstalled && !isStandalone ? handleInstallClick : undefined}
             onRateUs={() => setShowRateModal(true)}
             updateAvailable={updateAvailable}
