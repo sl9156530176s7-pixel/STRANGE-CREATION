@@ -138,6 +138,92 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLiveDevice(data) {
+      return data.keys().hasAll([
+          'appId',
+          'deviceClientId',
+          'platform',
+          'browser',
+          'appVersion',
+          'currentScreen',
+          'isInstalled',
+          'isStandalone',
+          'liked',
+          'gamesPlayed',
+          'escapesCount',
+          'firstSeenAt',
+          'lastSeenAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'deviceClientId',
+          'platform',
+          'browser',
+          'appVersion',
+          'currentScreen',
+          'isInstalled',
+          'isStandalone',
+          'liked',
+          'gamesPlayed',
+          'escapesCount',
+          'playerTag',
+          'firstSeenAt',
+          'lastSeenAt'
+        ]) &&
+        data.appId is string && data.appId == 'curse-of-kalapur' &&
+        data.deviceClientId is string &&
+        data.deviceClientId.size() >= 6 &&
+        data.deviceClientId.size() <= 64 &&
+        data.deviceClientId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.platform is string &&
+        data.platform in ['android', 'ios', 'desktop', 'other'] &&
+        data.browser is string &&
+        data.browser.size() >= 1 &&
+        data.browser.size() <= 48 &&
+        data.appVersion is string &&
+        data.appVersion.size() >= 1 &&
+        data.appVersion.size() <= 24 &&
+        data.currentScreen is string &&
+        data.currentScreen in ['website', 'menu', 'playing', 'ending'] &&
+        data.isInstalled is bool &&
+        data.isStandalone is bool &&
+        data.liked is bool &&
+        data.gamesPlayed is int &&
+        data.gamesPlayed >= 0 &&
+        data.gamesPlayed <= 100000 &&
+        data.escapesCount is int &&
+        data.escapesCount >= 0 &&
+        data.escapesCount <= 100000 &&
+        (!('playerTag' in data) || (data.playerTag is string && data.playerTag.size() <= 40)) &&
+        data.firstSeenAt is timestamp &&
+        data.lastSeenAt is timestamp;
+    }
+
+    function isValidSiteStats(data) {
+      return data.keys().hasAll([
+          'appId',
+          'totalLikes',
+          'totalVisits',
+          'totalGamesStarted',
+          'totalEscapes',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'totalLikes',
+          'totalVisits',
+          'totalGamesStarted',
+          'totalEscapes',
+          'updatedAt'
+        ]) &&
+        data.appId is string && data.appId == 'curse-of-kalapur' &&
+        data.totalLikes is int && data.totalLikes >= 0 && data.totalLikes <= 100000000 &&
+        data.totalVisits is int && data.totalVisits >= 0 && data.totalVisits <= 100000000 &&
+        data.totalGamesStarted is int && data.totalGamesStarted >= 0 && data.totalGamesStarted <= 100000000 &&
+        data.totalEscapes is int && data.totalEscapes >= 0 && data.totalEscapes <= 100000000 &&
+        data.updatedAt is timestamp;
+    }
+
     // 3. Admins Lookup Collection (Strictly Locked Against Client Writes)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isSignedIn() && (request.auth.uid == adminId || isOwnerEmail());
@@ -174,7 +260,38 @@ service cloud.firestore {
       allow delete: if isValidId(ratingId) && isAdmin();
     }
 
-    // 6. Site Config Collection (Public single-doc get for non-PII AdSense IDs; Owner-only writes)
+    // 6. Live Devices Collection (Scoped self-heartbeat create/update; Owner-only read/list/delete)
+    match /liveDevices/{deviceId} {
+      allow get: if isValidId(deviceId) && isAdmin();
+      allow list: if isOwnerEmail() && resource.data.appId == 'curse-of-kalapur';
+      allow create: if isValidId(deviceId) &&
+        isValidLiveDevice(incoming()) &&
+        incoming().deviceClientId == deviceId &&
+        incoming().firstSeenAt == request.time &&
+        incoming().lastSeenAt == request.time;
+      allow update: if isValidId(deviceId) &&
+        isValidLiveDevice(incoming()) &&
+        incoming().appId == existing().appId &&
+        incoming().deviceClientId == existing().deviceClientId &&
+        incoming().firstSeenAt == existing().firstSeenAt &&
+        incoming().lastSeenAt == request.time &&
+        (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'platform',
+          'browser',
+          'appVersion',
+          'currentScreen',
+          'isInstalled',
+          'isStandalone',
+          'liked',
+          'gamesPlayed',
+          'escapesCount',
+          'playerTag',
+          'lastSeenAt'
+        ]));
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    // 7. Site Config Collection (Public single-doc get for non-PII AdSense IDs; Owner-only writes)
     match /siteConfig/{configId} {
       allow get: if isValidId(configId) && configId == 'monetization';
       allow list: if false;
@@ -189,6 +306,43 @@ service cloud.firestore {
         isValidMonetizationConfig(incoming()) &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(configId) && configId == 'monetization' && isAdmin();
+    }
+
+    // 8. Public Global Counters (Single non-PII doc with strict bounded atomic deltas)
+    match /siteStats/{statId} {
+      allow get: if isValidId(statId) && statId == 'global';
+      allow list: if false;
+      allow create: if isValidId(statId) &&
+        statId == 'global' &&
+        isValidSiteStats(incoming()) &&
+        incoming().totalLikes <= 1 &&
+        incoming().totalVisits <= 1 &&
+        incoming().totalGamesStarted <= 1 &&
+        incoming().totalEscapes <= 1 &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(statId) &&
+        statId == 'global' &&
+        isValidSiteStats(incoming()) &&
+        incoming().appId == existing().appId &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (
+          (incoming().totalLikes - existing().totalLikes) >= -1 &&
+          (incoming().totalLikes - existing().totalLikes) <= 1 &&
+          (incoming().totalVisits - existing().totalVisits) >= 0 &&
+          (incoming().totalVisits - existing().totalVisits) <= 1 &&
+          (incoming().totalGamesStarted - existing().totalGamesStarted) >= 0 &&
+          (incoming().totalGamesStarted - existing().totalGamesStarted) <= 1 &&
+          (incoming().totalEscapes - existing().totalEscapes) >= 0 &&
+          (incoming().totalEscapes - existing().totalEscapes) <= 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalLikes',
+            'totalVisits',
+            'totalGamesStarted',
+            'totalEscapes',
+            'updatedAt'
+          ])
+        ));
+      allow delete: if isValidId(statId) && statId == 'global' && isAdmin();
     }
   }
 }

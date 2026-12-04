@@ -24,7 +24,6 @@ import {
   createTatyaDaggerPortraitTexture,
   createTatyaVintageArchiveTexture,
   createTatyaShrineTexture,
-  createAnnabelleDollTexture,
   createCursedDollFamilyTexture,
   createBathroomTilesTexture,
   createMirrorReflectionTexture,
@@ -63,8 +62,8 @@ export type InteractiveType =
   | 'crowbar'
   | 'bell'
   | 'oars'
-  | 'fuel_can'
-  | 'car_battery'
+  | 'bus_steering'
+  | 'bus_parking_btn'
   | 'car_key'
   | 'escape_car'
   | 'escape_boat'
@@ -130,6 +129,8 @@ export interface HouseData {
   waterStreams?: THREE.Mesh[];
   carHeadlights?: THREE.SpotLight[];
   carHeadlightBulbs?: THREE.Mesh[];
+  busSteeringMesh?: THREE.Object3D;
+  busParkingLedMesh?: THREE.Mesh;
   breakerLedMesh?: THREE.Mesh;
   secretBookcaseMesh?: THREE.Group;
   mandalaMesh?: THREE.Mesh;
@@ -146,6 +147,27 @@ export interface HouseData {
  * feetY is always the entity's foot elevation so jumping never clips between floors.
  */
 export function getMansionFloorHeight(x: number, z: number, feetY: number): number {
+  // 0. Walk-Inside Red Mumbai BEST Bus (Courtyard East Garage X: 16.79..19.21, Z: 20.37..27.63, Interior Floor Y = 0.88)
+  if (feetY >= -0.2 && feetY <= 2.45) {
+    // Exterior curb boarding step right outside West Bus Door (Z: 26.0..27.2)
+    if (x >= 16.22 && x < 16.80 && z >= 26.0 && z <= 27.2) {
+      return 0.30;
+    }
+    // Interior bus entry step-up stairs (X: 16.80..17.18, Z: 26.0..27.2)
+    if (x >= 16.80 && x < 17.18 && z >= 26.0 && z <= 27.2) {
+      return 0.59;
+    }
+    // Elevated Bus Cabin Deck (accessible from entry step or while inside cabin)
+    if (
+      x >= 16.92 &&
+      x <= 19.08 &&
+      z >= 20.5 &&
+      z <= 27.45 &&
+      (feetY >= 0.42 || (x >= 17.12 && z >= 25.95 && z <= 27.25))
+    ) {
+      return 0.88;
+    }
+  }
   // 1. Central Grand Staircase: Z = 7.5 (Y=0) ascending North to Z = -1.5 (Y=4.5)
   if (Math.abs(x) <= 2.15 && z >= -1.8 && z <= 7.8 && feetY >= -0.8 && feetY <= 4.9) {
     const progress = (7.5 - z) / 9.0;
@@ -980,120 +1002,180 @@ export function buildKalapurHouse(): HouseData {
   const sideLiveryMat = new THREE.MeshStandardMaterial({ map: sideLiveryTex, roughness: 0.38, metalness: 0.15 });
   const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4 });
 
-  // Heavy Underchassis Skirt & Floor Deck
-  const underFrame = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.28, 7.15), busChassisMat);
-  underFrame.position.set(0, 0.44, 0);
+  // Underchassis Frame & Raised Walkable Interior Deck (Floor Y = 0.88)
+  const underFrame = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.42, 7.18), busChassisMat);
+  underFrame.position.set(0, 0.63, 0);
   carGroup.add(underFrame);
 
-  // Lower Red Coachwork Belt Body (Height Y: 0.56 .. 1.56)
-  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.0, 7.26), busRedMat);
-  lowerBody.position.set(0, 1.06, 0);
-  lowerBody.castShadow = true;
-  lowerBody.receiveShadow = true;
-  carGroup.add(lowerBody);
+  const interiorDeck = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.08, 6.98), busChassisMat);
+  interiorDeck.position.set(0, 0.84, 0);
+  carGroup.add(interiorDeck);
 
-  // Classic Mumbai BEST Cream/White Waist Livery Beltlines Around All Sides
-  const frontCreamStripe = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.14, 7.28), busCreamMat);
-  frontCreamStripe.position.set(0, 1.50, 0);
-  const lowerSkirtTrim = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.08, 7.28), busCreamMat);
-  lowerSkirtTrim.position.set(0, 0.66, 0);
-  carGroup.add(frontCreamStripe, lowerSkirtTrim);
+  // Exterior Curb Boarding Step & Interior Stair Risers (World X: 16.24..17.16, Z: 26.05..27.15)
+  const extStepMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.30, 1.10), stoneMat);
+  extStepMesh.position.set(-1.50, 0.15, 2.60);
+  const intStep1 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 1.05), busChassisMat);
+  intStep1.position.set(-1.02, 0.44, 2.60);
+  const intStep2 = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.28, 1.05), busChassisMat);
+  intStep2.position.set(-0.74, 0.72, 2.60);
+  carGroup.add(extStepMesh, intStep1, intStep2);
+
+  // Hollow Lower Bus Body Panels (leaves open walkthrough doorway at West flank Z: +2.10..+3.10!)
+  const eastLowerPanel = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.04, 7.26), busRedMat);
+  eastLowerPanel.position.set(1.16, 1.08, 0);
+  const eastCreamStripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 7.28), busCreamMat);
+  eastCreamStripe.position.set(1.17, 1.52, 0);
+  const eastSkirtTrim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 7.28), busCreamMat);
+  eastSkirtTrim.position.set(1.17, 0.66, 0);
+
+  // West Lower Body split around Doorway (Rear Z: -3.63..+2.08 -> len 5.71, Front post Z: +3.10..+3.63 -> len 0.53)
+  const westLowerRear = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.04, 5.71), busRedMat);
+  westLowerRear.position.set(-1.16, 1.08, -0.775);
+  const westCreamRear = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 5.72), busCreamMat);
+  westCreamRear.position.set(-1.17, 1.52, -0.775);
+  const westSkirtRear = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 5.72), busCreamMat);
+  westSkirtRear.position.set(-1.17, 0.66, -0.775);
+
+  const westLowerFront = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.04, 0.53), busRedMat);
+  westLowerFront.position.set(-1.16, 1.08, 3.365);
+  const westCreamFront = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.54), busCreamMat);
+  westCreamFront.position.set(-1.17, 1.52, 3.365);
+
+  // Front & Rear End Bulkhead Panels (+Z front, -Z rear)
+  const frontBulkhead = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.04, 0.14), busRedMat);
+  frontBulkhead.position.set(0, 1.08, 3.56);
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.04, 0.14), busRedMat);
+  rearBulkhead.position.set(0, 1.08, -3.56);
+  carGroup.add(
+    eastLowerPanel, eastCreamStripe, eastSkirtTrim,
+    westLowerRear, westCreamRear, westSkirtRear,
+    westLowerFront, westCreamFront,
+    frontBulkhead, rearBulkhead
+  );
 
   // Side "B.E.S.T MUMBAI" Branding Panels Along Both Flanks
   for (const sx of [-1, 1]) {
     const sideBanner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.62), sideLiveryMat);
-    sideBanner.position.set(sx * 1.222, 1.08, -0.15);
+    sideBanner.position.set(sx * 1.222, 1.08, -0.65);
     sideBanner.rotation.y = sx * (Math.PI / 2);
     carGroup.add(sideBanner);
   }
 
-  // Interior Cabin Floor, Red Passenger Seats & Yellow Steel Grab Poles (Visible Through Windows!)
-  const interiorDeck = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.08, 6.95), busChassisMat);
-  interiorDeck.position.set(0, 0.85, 0);
-  carGroup.add(interiorDeck);
-
-  for (let rowZ = -2.5; rowZ <= 2.2; rowZ += 0.95) {
-    for (const sx of [-0.68, 0.68]) {
-      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.12), busSeatMat);
-      seatBack.position.set(sx, 1.38, rowZ - 0.16);
-      const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.42), busSeatMat);
-      seatCushion.position.set(sx, 1.12, rowZ);
+  // Interior Red Passenger Seats (Clear 1.28m wide walkthrough center aisle!) & Yellow Grab Poles
+  for (let rowZ = -2.4; rowZ <= 1.4; rowZ += 0.95) {
+    for (const sx of [-0.88, 0.88]) {
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.12), busSeatMat);
+      seatBack.position.set(sx, 1.40, rowZ - 0.16);
+      const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.42), busSeatMat);
+      seatCushion.position.set(sx, 1.14, rowZ);
       carGroup.add(seatBack, seatCushion);
     }
-    const grabPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.78, 8), busPoleMat);
-    grabPole.position.set(0.32, 1.78, rowZ);
+    const grabPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.92, 8), busPoleMat);
+    grabPole.position.set(0.56, 1.84, rowZ);
     carGroup.add(grabPole);
   }
 
-  // Driver Steering Wheel & Cab Seat (Visible behind Front-Right Windshield)
-  const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.025, 8, 16), busChassisMat);
-  steeringWheel.rotation.x = Math.PI / 3;
-  steeringWheel.position.set(0.66, 1.56, 2.95);
-  carGroup.add(steeringWheel);
+  // Driver Seat, Dashboard Console, Parking Brake Button LED & Detachable Steering Wheel!
+  const driverSeatBase = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.36, 0.48), busSeatMat);
+  driverSeatBase.position.set(0.66, 1.06, 2.45);
+  const driverSeatBack = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.62, 0.12), busSeatMat);
+  driverSeatBack.position.set(0.66, 1.52, 2.25);
+  const dashPod = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.46, 0.45), busChassisMat);
+  dashPod.position.set(0, 1.38, 3.30);
+  const steerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.55, 10), steelMat);
+  steerCol.rotation.x = Math.PI / 4;
+  steerCol.position.set(0.66, 1.42, 3.08);
+  carGroup.add(driverSeatBase, driverSeatBack, dashPod, steerCol);
 
-  // Upper Window Frame Pillars (Front, Rear, and 7 Side Mullions per Flank)
-  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.36, 7.26), busRedMat);
-  roofDeck.position.set(0, 2.74, 0);
+  // Removable Bus Steering Wheel (hidden until installed!)
+  const busSteeringMesh = new THREE.Group();
+  busSteeringMesh.position.set(0.66, 1.62, 2.90);
+  busSteeringMesh.rotation.x = Math.PI / 3;
+  const swRim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.026, 8, 18), busChassisMat);
+  const swHub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), brassMat);
+  swHub.rotation.x = Math.PI / 2;
+  const swSpokeH = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.028, 0.022), steelMat);
+  const swSpokeV = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.21, 0.022), steelMat);
+  swSpokeV.position.y = -0.10;
+  busSteeringMesh.add(swRim, swHub, swSpokeH, swSpokeV);
+  busSteeringMesh.visible = false;
+  carGroup.add(busSteeringMesh);
+
+  // Dashboard Parking Brake Button Pod + Glowing Status LED (Red -> Emerald when released)
+  const parkingHousing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.16), steelMat);
+  parkingHousing.position.set(0.25, 1.63, 3.24);
+  const busParkingLedMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.042, 0.05, 12),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  busParkingLedMesh.position.set(0.25, 1.71, 3.24);
+  carGroup.add(parkingHousing, busParkingLedMesh);
+
+  // Raised Upper Roof Deck & Window Frame Pillars (clear 1.90m standing interior headroom!)
+  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.34, 7.26), busRedMat);
+  roofDeck.position.set(0, 2.95, 0);
   roofDeck.castShadow = true;
   const roofCrown = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.14, 7.08), busDeepRedMat);
-  roofCrown.position.set(0, 2.96, 0);
+  roofCrown.position.set(0, 3.16, 0);
   const roofCreamBorder = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.07, 7.28), busCreamMat);
-  roofCreamBorder.position.set(0, 2.57, 0);
+  roofCreamBorder.position.set(0, 2.78, 0);
   carGroup.add(roofDeck, roofCrown, roofCreamBorder);
 
-  // Corner & Side Window Mullions
+  // Corner & Side Window Mullions + Glass (West doorway Z: 2.10..3.10 kept completely open!)
   for (const sx of [-1.17, 1.17]) {
     for (let pz = -3.56; pz <= 3.57; pz += 1.19) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.04, 0.12), busRedMat);
-      pillar.position.set(sx, 2.06, pz);
+      if (sx < 0 && pz > 2.0 && pz < 3.1) continue;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.24, 0.12), busRedMat);
+      pillar.position.set(sx, 2.18, pz);
       carGroup.add(pillar);
     }
-    // Side Tinted Passenger Window Strip
-    const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(6.95, 0.92), windshieldMat);
-    sideGlass.position.set(sx > 0 ? 1.19 : -1.19, 2.06, 0);
-    sideGlass.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
-    carGroup.add(sideGlass);
+    if (sx > 0) {
+      const eastGlass = new THREE.Mesh(new THREE.PlaneGeometry(6.95, 1.08), windshieldMat);
+      eastGlass.position.set(1.19, 2.18, 0);
+      eastGlass.rotation.y = Math.PI / 2;
+      carGroup.add(eastGlass);
+    } else {
+      const westGlass = new THREE.Mesh(new THREE.PlaneGeometry(5.55, 1.08), windshieldMat);
+      westGlass.position.set(-1.19, 2.18, -0.75);
+      westGlass.rotation.y = -Math.PI / 2;
+      carGroup.add(westGlass);
+    }
   }
 
-  // Courtyard-Facing Left Side Folding Entry & Exit Doors (West flank -X)
-  for (const dz of [2.52, -2.15]) {
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.92, 0.96), busChassisMat);
-    doorFrame.position.set(-1.205, 1.56, dz);
-    const doorPane = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.78, 0.86), busDeepRedMat);
-    doorPane.position.set(-1.21, 1.56, dz);
-    const doorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.78), windshieldMat);
-    doorGlass.position.set(-1.258, 1.96, dz);
-    doorGlass.rotation.y = -Math.PI / 2;
-    carGroup.add(doorFrame, doorPane, doorGlass);
-  }
+  // Rear Emergency Decorative Exit Panel at -2.15 (closed window)
+  const rearDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.92, 0.96), busChassisMat);
+  rearDoorFrame.position.set(-1.205, 1.62, -2.15);
+  const rearDoorPane = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.78, 0.86), busDeepRedMat);
+  rearDoorPane.position.set(-1.21, 1.62, -2.15);
+  carGroup.add(rearDoorFrame, rearDoorPane);
 
   // Front Double-Pane Windshield + Center Pillar + Wipers + Illuminated BEST Route Header (+Z Front)
-  const frontWindshield = new THREE.Mesh(new THREE.PlaneGeometry(2.14, 0.96), windshieldMat);
-  frontWindshield.position.set(0, 2.06, 3.635);
-  const frontCenterDivider = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.04, 0.08), busChassisMat);
-  frontCenterDivider.position.set(0, 2.06, 3.63);
+  const frontWindshield = new THREE.Mesh(new THREE.PlaneGeometry(2.14, 1.10), windshieldMat);
+  frontWindshield.position.set(0, 2.18, 3.635);
+  const frontCenterDivider = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.20, 0.08), busChassisMat);
+  frontCenterDivider.position.set(0, 2.18, 3.63);
   carGroup.add(frontWindshield, frontCenterDivider);
 
   for (const wx of [-0.55, 0.55]) {
     const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 0.03), busChassisMat);
-    wiper.position.set(wx, 1.72, 3.65);
+    wiper.position.set(wx, 1.78, 3.65);
     wiper.rotation.z = 0.25;
     carGroup.add(wiper);
   }
 
   // Front Destination Header Housing + Glowing Amber BEST 108 Board
   const destHousing = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.34, 0.14), busChassisMat);
-  destHousing.position.set(0, 2.75, 3.62);
+  destHousing.position.set(0, 2.95, 3.62);
   const destBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.28), destSignMat);
-  destBoard.position.set(0, 2.75, 3.695);
+  destBoard.position.set(0, 2.95, 3.695);
   carGroup.add(destHousing, destBoard);
 
   // Side Rearview Mirrors on Steel Brackets
   for (const sx of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.03), steelMat);
-    arm.position.set(sx * 1.32, 2.25, 3.55);
+    arm.position.set(sx * 1.32, 2.38, 3.55);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.16), busChassisMat);
-    mirror.position.set(sx * 1.43, 2.15, 3.58);
+    mirror.position.set(sx * 1.43, 2.28, 3.58);
     carGroup.add(arm, mirror);
   }
 
@@ -1112,8 +1194,8 @@ export function buildKalapurHouse(): HouseData {
   carGroup.add(grille, frontBumper, frontPlate);
 
   // Rear Bulkhead Window, Engine Vent Louvers, Bumper & Twin Red Taillights (-Z)
-  const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 0.72), windshieldMat);
-  rearGlass.position.set(0, 2.10, -3.635);
+  const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 0.84), windshieldMat);
+  rearGlass.position.set(0, 2.18, -3.635);
   rearGlass.rotation.y = Math.PI;
   const rearLouvers = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.56, 0.08), busChassisMat);
   rearLouvers.position.set(0, 1.02, -3.64);
@@ -1135,7 +1217,7 @@ export function buildKalapurHouse(): HouseData {
   // Rooftop Ventilator Pods
   for (const vz of [-1.6, 1.2]) {
     const vent = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.72), busCreamMat);
-    vent.position.set(0, 3.08, vz);
+    vent.position.set(0, 3.28, vz);
     carGroup.add(vent);
   }
 
@@ -1158,7 +1240,7 @@ export function buildKalapurHouse(): HouseData {
     }
   }
 
-  // Twin Working Mumbai Bus Headlights (Lit blazing bright when 12V Battery installed!)
+  // Twin Working Mumbai Bus Headlights (Lit blazing bright when Parking Button & power engaged!)
   for (const hx of [-0.86, 0.86]) {
     const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.06, 14), steelMat);
     bezel.rotation.x = Math.PI / 2;
@@ -1184,24 +1266,50 @@ export function buildKalapurHouse(): HouseData {
   }
 
   root.add(carGroup);
-  colliders.push(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(18.0, 1.55, 24.0), new THREE.Vector3(2.52, 3.1, 7.45)));
+
+  // Hollow Static Bus Wall Colliders (leaves doorway & interior aisle open for walking inside!)
+  colliders.push(
+    new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(19.14, 1.65, 24.0), new THREE.Vector3(0.24, 3.2, 7.30)), // East Bus Wall
+    new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(16.84, 1.65, 23.22), new THREE.Vector3(0.24, 3.2, 5.72)), // West Wall Rear
+    new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(16.84, 1.65, 27.38), new THREE.Vector3(0.24, 3.2, 0.56)), // West Front Post
+    new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(18.0, 1.65, 27.46), new THREE.Vector3(2.38, 3.2, 0.42)), // Front Dash & Windshield
+    new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(18.0, 1.65, 20.55), new THREE.Vector3(2.38, 3.2, 0.42)) // Rear Bulkhead
+  );
+
+  // Hinged Openable Mumbai Bus Entry Door (World hinge at 16.79, 0.30, 27.10; swings outward on [E])
+  const busDoorGroup = new THREE.Group();
+  busDoorGroup.position.set(16.79, 0.30, 27.10);
+  const busDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.38, 1.00), busDeepRedMat);
+  busDoorLeaf.position.set(0, 1.19, -0.50);
+  const busDoorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 1.02), windshieldMat);
+  busDoorGlass.position.set(-0.052, 1.72, -0.50);
+  busDoorGlass.rotation.y = -Math.PI / 2;
+  const busDoorGrab = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 8), busPoleMat);
+  busDoorGrab.position.set(-0.06, 1.15, -0.18);
+  busDoorGroup.add(busDoorLeaf, busDoorGlass, busDoorGrab);
+  root.add(busDoorGroup);
 
   interactives.push(
     {
-      id: 'mumbai-bus-door',
-      type: 'escape_car',
-      name: 'Red Mumbai Bus',
-      position: new THREE.Vector3(16.7, 1.35, 25.4),
-      mesh: carGroup,
-      prompt: 'Inspect Red Mumbai Bus [E]',
+      id: 'bus-entry-door',
+      type: 'door',
+      name: 'Mumbai Bus Door',
+      position: new THREE.Vector3(16.79, 1.48, 26.60),
+      mesh: busDoorGroup,
+      prompt: 'Open Mumbai Bus Door [E]',
+      doorId: 'busDoor',
+      colliderBox: new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(16.79, 1.48, 26.60),
+        new THREE.Vector3(0.30, 2.40, 1.04)
+      ),
     },
     {
-      id: 'mumbai-bus-engine',
+      id: 'mumbai-bus-cab',
       type: 'escape_car',
-      name: 'Red Mumbai Bus',
-      position: new THREE.Vector3(19.3, 1.25, 24.5),
+      name: 'Bus Driver Cab Controls',
+      position: new THREE.Vector3(18.58, 1.55, 26.95),
       mesh: carGroup,
-      prompt: 'Inspect Red Mumbai Bus [E]',
+      prompt: 'Operate Bus Steering & Controls [E]',
     }
   );
 
@@ -1998,7 +2106,6 @@ export function buildKalapurHouse(): HouseData {
   const tatyaDaggerTex = createTatyaDaggerPortraitTexture();
   const tatyaArchiveTex = createTatyaVintageArchiveTexture();
   const tatyaShrineTex = createTatyaShrineTexture();
-  const annabelleTex = createAnnabelleDollTexture();
   const dollFamTex = createCursedDollFamilyTexture(0);
   const dollTwinsTex = createCursedDollFamilyTexture(1);
   const dollMasterTex = createCursedDollFamilyTexture(2);
@@ -2075,7 +2182,7 @@ export function buildKalapurHouse(): HouseData {
 
   // Upper Floor Gallery, Master Bedroom, Nursery, Upper Washroom, Guest, Library, Secret Archive, Sanctum & Astrology Study
   addPastedWallPortrait(3.57, 6.3, 0, -Math.PI / 2, 1.15, 1.45, dollFamTex);
-  addPastedWallPortrait(-3.57, 6.3, 0, Math.PI / 2, 1.15, 1.45, annabelleTex);
+  addPastedWallPortrait(-3.57, 6.3, 0, Math.PI / 2, 1.15, 1.45, tatyaDaggerTex);
   addPastedWallPortrait(19.77, 6.4, 4.0, -Math.PI / 2, 1.45, 1.08, famTex, true);
   addPastedWallPortrait(12.0, 6.4, 7.77, Math.PI, 1.5, 1.12, paintTextures[1]);
   addPastedWallPortrait(8.0, 6.4, 0.23, 0, 1.35, 1.0, paintTextures[0]);
@@ -2104,7 +2211,7 @@ export function buildKalapurHouse(): HouseData {
   addPastedWallPortrait(5.5, 10.8, -11.77, 0, 1.45, 1.08, paintTextures[3], true);
   addPastedWallPortrait(11.77, 10.6, -9.0, -Math.PI / 2, 1.4, 1.1, tatyaPhotoTex, true);
   addPastedWallPortrait(2.5, 10.8, 7.77, Math.PI, 1.45, 1.08, paintTextures[4]);
-  addPastedWallPortrait(-11.77, 10.6, -4.0, Math.PI / 2, 1.25, 1.55, annabelleTex);
+  addPastedWallPortrait(-11.77, 10.6, -4.0, Math.PI / 2, 1.25, 1.55, dollMasterTex);
 
   // =========================================================================
   // 9. DRAWER TABLES & 3-ESCAPE TOOL SHUFFLE (100% ACCESSIBLE POOL!)
@@ -2351,45 +2458,96 @@ export function buildKalapurHouse(): HouseData {
   bellWrapper.add(tbSkirt, tbLip, tbCrown, tbClapper, tbHandle, tbRing);
   tantricBellGroup.add(bellWrapper);
 
-  // 8. Fuel Jerrycan (Compact realistic Jerrycan laid on side so zero tabletop clipping — molded handle, ribs & cap)
-  const fuelCanGroup = new THREE.Group();
-  const canBody = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.095, 0.25), rubberRedMat);
-  canBody.position.set(0, 0.05, 0);
-  const canStripe = new THREE.Mesh(new THREE.BoxGeometry(0.224, 0.025, 0.09), yellowLabelMat);
-  canStripe.position.set(0, 0.052, 0.01);
-  const canHandleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.11, 8), rubberRedMat);
-  canHandleBar.rotation.z = Math.PI / 2;
-  canHandleBar.position.set(-0.02, 0.055, -0.14);
-  const canSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.05, 10), brassMat);
-  canSpout.rotation.x = Math.PI / 2.2;
-  canSpout.position.set(0.068, 0.062, -0.145);
-  const canCap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.014, 12), yellowLabelMat);
-  canCap.rotation.x = Math.PI / 2;
-  canCap.position.set(0.068, 0.065, -0.172);
-  fuelCanGroup.add(canBody, canStripe, canHandleBar, canSpout, canCap);
+  // 8. VISIBLE BUS ESCAPE PARTS (Hidden visibly in Underground Bone Vault & Washrooms!)
+  // 8A. Bus Ignition Key — Visibly resting atop the Underground Bone Vault Coffin (1.5, -2.23, -13.6)
+  carKeyGroup.position.set(1.5, -2.22, -13.6);
+  carKeyGroup.scale.set(1.35, 1.35, 1.35);
+  attachItemGlint(carKeyGroup, 0x2dd4bf, 0.22);
+  root.add(carKeyGroup);
+  interactives.push({
+    id: 'tool-car-key',
+    type: 'car_key',
+    name: 'Bus Ignition Key',
+    position: new THREE.Vector3(1.5, -2.18, -13.6),
+    mesh: carKeyGroup,
+    prompt: 'Pick up Bus Ignition Key [E]',
+    action: () => {
+      carKeyGroup.visible = false;
+    },
+  });
 
-  // 9. Car Battery (12V Automotive Battery sized cleanly for drawer + dual + / - posts, carry strap & cell caps)
-  const carBatteryGroup = new THREE.Group();
-  const cbCase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.088, 0.16), rubberDarkMat);
-  cbCase.position.set(0, 0.045, 0);
-  const cbLid = new THREE.Mesh(new THREE.BoxGeometry(0.244, 0.014, 0.164), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 }));
-  cbLid.position.set(0, 0.092, 0);
-  const cbLabel = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.004, 0.06), yellowLabelMat);
-  cbLabel.position.set(0, 0.1, 0.03);
-  const posCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.018, 0.008, 12), rubberRedMat);
-  posCollar.position.set(-0.078, 0.102, -0.042);
-  const posPost = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.011, 0.018, 10), steelMat);
-  posPost.position.set(-0.078, 0.11, -0.042);
-  const negCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.018, 0.008, 12), steelMat);
-  negCollar.position.set(0.078, 0.102, -0.042);
-  const negPost = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.011, 0.018, 10), steelMat);
-  negPost.position.set(0.078, 0.11, -0.042);
-  carBatteryGroup.add(cbCase, cbLid, cbLabel, posCollar, posPost, negCollar, negPost);
-  for (let c = -2; c <= 2; c++) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 8), rubberRedMat);
-    cap.position.set(c * 0.036, 0.102, -0.01);
-    carBatteryGroup.add(cap);
-  }
+  // 8B. Bus Parking Button — Visibly resting on Ground Floor Washroom Bathtub Rim (-18.0, 0.67, 2.45)
+  const busParkingBtnGroup = new THREE.Group();
+  busParkingBtnGroup.position.set(-18.0, 0.66, 2.45);
+  const pbBase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.22), steelMat);
+  pbBase.position.y = 0.04;
+  const pbStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.06, 12), brassMat);
+  pbStem.position.y = 0.10;
+  const pbCap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.055, 16), rubberRedMat);
+  pbCap.position.y = 0.145;
+  busParkingBtnGroup.add(pbBase, pbStem, pbCap);
+  attachItemGlint(busParkingBtnGroup, 0xf87171, 0.24);
+  root.add(busParkingBtnGroup);
+  interactives.push({
+    id: 'tool-bus-parking-btn',
+    type: 'bus_parking_btn',
+    name: 'Bus Parking Button',
+    position: new THREE.Vector3(-18.0, 0.72, 2.45),
+    mesh: busParkingBtnGroup,
+    prompt: 'Pick up Bus Parking Button [E]',
+    action: () => {
+      busParkingBtnGroup.visible = false;
+    },
+  });
+
+  // 8C. Bus Steering Wheel — Visibly resting on Upper Master Washroom Bathtub Ledge (18.4, 5.17, -7.2)
+  const busSteeringPickupGroup = new THREE.Group();
+  busSteeringPickupGroup.position.set(18.4, 5.17, -7.2);
+  const spRim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.028, 8, 18), rubberDarkMat);
+  spRim.rotation.x = Math.PI / 2;
+  spRim.position.y = 0.03;
+  const spHub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 12), brassMat);
+  spHub.position.y = 0.03;
+  const spBar = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.025, 0.028), steelMat);
+  spBar.position.y = 0.03;
+  const spBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.025, 0.20), steelMat);
+  spBar2.position.set(0, 0.03, 0.10);
+  busSteeringPickupGroup.add(spRim, spHub, spBar, spBar2);
+  attachItemGlint(busSteeringPickupGroup, 0xfbbf24, 0.28);
+  root.add(busSteeringPickupGroup);
+  interactives.push({
+    id: 'tool-bus-steering',
+    type: 'bus_steering',
+    name: 'Bus Steering Wheel',
+    position: new THREE.Vector3(18.4, 5.20, -7.2),
+    mesh: busSteeringPickupGroup,
+    prompt: 'Pick up Bus Steering Wheel [E]',
+    action: () => {
+      busSteeringPickupGroup.visible = false;
+    },
+  });
+
+  // 9B. Extra Drawer Utility Pickups for full 12-drawer variety
+  const bonusBattMesh = new THREE.Group();
+  const bbNeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 12), steelMat);
+  bbNeg.position.y = 0.005;
+  const bbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.07, 12), rubberDarkMat);
+  bbBody.position.y = 0.045;
+  const bbCap = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.03, 12), copperMat);
+  bbCap.position.y = 0.095;
+  bonusBattMesh.add(bbNeg, bbBody, bbCap);
+  bonusBattMesh.rotation.x = Math.PI / 2;
+
+  const bonusDecoyMesh = new THREE.Group();
+  const bdPot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), brassMat);
+  bdPot.scale.set(1, 0.8, 1);
+  bdPot.position.y = 0.06;
+  bonusDecoyMesh.add(bdPot);
+
+  const bonusStunMesh = new THREE.Group();
+  const bsPouch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.06, 10), yellowLabelMat);
+  bsPouch.position.y = 0.032;
+  bonusStunMesh.add(bsPouch);
 
   // 10. Cosmic Power Crystal (Glowing cyan-emerald alien octo-crystal)
   const alienCrystalGroup = new THREE.Group();
@@ -2446,12 +2604,12 @@ export function buildKalapurHouse(): HouseData {
     { id: 'key-gate', type: 'gate_key', name: 'Heavy Gate Key', mesh: gateKeyGroup },
     { id: 'tool-crowbar', type: 'crowbar', name: 'Heavy Steel Crowbar', mesh: crowbarGroup },
     { id: 'sacred-bell', type: 'bell', name: 'Sacred Tantric Bell', mesh: tantricBellGroup },
-    { id: 'tool-fuel-can', type: 'fuel_can', name: 'Fuel Jerrycan', mesh: fuelCanGroup },
-    { id: 'tool-car-battery', type: 'car_battery', name: '12V Bus Battery', mesh: carBatteryGroup },
-    { id: 'tool-car-key', type: 'car_key', name: 'Bus Ignition Key', mesh: carKeyGroup },
     { id: 'tool-alien-crystal', type: 'alien_crystal', name: 'Cosmic Power Crystal', mesh: alienCrystalGroup },
     { id: 'tool-alien-transmitter', type: 'alien_transmitter', name: 'UFO Signal Transmitter', mesh: alienTransmitterGroup },
     { id: 'tool-alien-keycard', type: 'alien_keycard', name: 'Alien Bio-Keycard', mesh: alienKeycardGroup },
+    { id: 'batt-drawer-bonus', type: 'battery', name: 'Spare Flashlight Battery', mesh: bonusBattMesh },
+    { id: 'decoy-drawer-bonus', type: 'decoy_pickup', name: 'Brass Decoy Lota (+1 Lure)', mesh: bonusDecoyMesh },
+    { id: 'stun-drawer-bonus', type: 'stun_pickup', name: 'Sacred Vibhuti Ash Pouch', mesh: bonusStunMesh },
   ];
 
   // Fisher-Yates shuffle across 12 GUARANTEED-ACCESSIBLE containers (Zero Softlocks!)
@@ -3045,6 +3203,8 @@ export function buildKalapurHouse(): HouseData {
   markDynamicChain(placedFrameMesh);
   markDynamicChain(frameMountMesh);
   markDynamicChain(breakerLedMesh);
+  markDynamicChain(busSteeringMesh);
+  markDynamicChain(busParkingLedMesh);
   markDynamicChain(secretBookcaseGroup);
   markDynamicChain(mandalaMesh);
   markDynamicChain(ufoGroup);
@@ -3077,6 +3237,8 @@ export function buildKalapurHouse(): HouseData {
     waterStreams,
     carHeadlights,
     carHeadlightBulbs,
+    busSteeringMesh,
+    busParkingLedMesh,
     breakerLedMesh,
     secretBookcaseMesh: secretBookcaseGroup,
     mandalaMesh,

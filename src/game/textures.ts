@@ -527,11 +527,11 @@ export function createGhostFaceTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Pale cadaverous ash-grey skin gradient
+  // Pale gaunt bone-ivory spectral skin gradient for stark visual clarity
   const skinGrad = ctx.createRadialGradient(256, 240, 30, 256, 256, 270);
-  skinGrad.addColorStop(0, '#d2ccc0');
-  skinGrad.addColorStop(0.55, '#ada596');
-  skinGrad.addColorStop(1, '#5d554d');
+  skinGrad.addColorStop(0, '#f3eee4');
+  skinGrad.addColorStop(0.55, '#cfc6b6');
+  skinGrad.addColorStop(1, '#6f655c');
   ctx.fillStyle = skinGrad;
   ctx.fillRect(0, 0, 512, 512);
 
@@ -694,18 +694,18 @@ export function createGhostSariTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Antique weathered bone-white funeral cotton saree
+  // Bright weathered bone-white funeral cotton saree for sharp silhouette contrast
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#d2cbbd');
-  grad.addColorStop(0.55, '#b8b0a0');
-  grad.addColorStop(0.85, '#6e6559');
-  grad.addColorStop(1, '#2d2620');
+  grad.addColorStop(0, '#ebe5d8');
+  grad.addColorStop(0.55, '#d2cabe');
+  grad.addColorStop(0.85, '#867a6c');
+  grad.addColorStop(1, '#362c24');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
   // Woven saree threads & vertical fold shadows
   for (let x = 0; x < 512; x += 3) {
-    ctx.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(20,16,12,0.09)';
+    ctx.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,16,12,0.10)';
     ctx.fillRect(x, 0, 1.5, 512);
   }
   for (let y = 0; y < 512; y += 4) {
@@ -713,10 +713,10 @@ export function createGhostSariTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, y, 512, 1);
   }
 
-  // Faded tarnished crimson/gold zari border near lower hem
-  ctx.fillStyle = 'rgba(92, 22, 24, 0.72)';
+  // Distinct crimson/gold zari border near lower hem
+  ctx.fillStyle = 'rgba(138, 24, 28, 0.85)';
   ctx.fillRect(0, 405, 512, 26);
-  ctx.fillStyle = 'rgba(138, 102, 42, 0.45)';
+  ctx.fillStyle = 'rgba(178, 132, 52, 0.6)';
   ctx.fillRect(0, 402, 512, 4);
   ctx.fillRect(0, 430, 512, 3);
 
@@ -1222,200 +1222,7 @@ export function createTatyaWallPhotoTexture(): THREE.Texture {
   return texture;
 }
 
-// 15. The Cursed Annabelle Porcelain Doll Portrait
-export function createAnnabelleDollTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 640;
-  const ctx = canvas.getContext('2d')!;
-
-  // Ominous dark vignetted Victorian room background
-  const bg = ctx.createRadialGradient(256, 280, 20, 256, 320, 360);
-  bg.addColorStop(0, '#2d1814');
-  bg.addColorStop(0.5, '#150908');
-  bg.addColorStop(1, '#050202');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 640);
-
-  // Distressed aged photo border
-  ctx.strokeStyle = '#854d0e';
-  ctx.lineWidth = 12;
-  ctx.strokeRect(8, 8, 496, 624);
-  ctx.strokeStyle = '#451a03';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(20, 20, 472, 600);
-
-  // Annabelle hair: Twin braided pigtails with red satin bows
-  ctx.fillStyle = '#6b3012';
-  // Left braid
-  ctx.beginPath();
-  ctx.ellipse(140, 260, 32, 100, 0.25, 0, Math.PI * 2);
-  ctx.fill();
-  // Right braid
-  ctx.beginPath();
-  ctx.ellipse(372, 260, 32, 100, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Red ribbon bows at the ends of the braids
-  ctx.fillStyle = '#b91c1c';
-  ctx.beginPath();
-  ctx.arc(130, 340, 16, 0, Math.PI * 2);
-  ctx.arc(382, 340, 16, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Bangs across forehead
-  ctx.beginPath();
-  ctx.arc(256, 170, 85, Math.PI, 0);
-  ctx.fill();
-
-  // Doll dress: Victorian vintage white lace gown with red waist sash
-  ctx.fillStyle = '#e2ded5';
-  ctx.beginPath();
-  ctx.moveTo(180, 370);
-  ctx.lineTo(130, 600);
-  ctx.lineTo(382, 600);
-  ctx.lineTo(332, 370);
-  ctx.closePath();
-  ctx.fill();
-
-  // Lace ruffle collar
-  ctx.fillStyle = '#cfc9be';
-  ctx.beginPath();
-  ctx.arc(256, 365, 55, 0, Math.PI);
-  ctx.fill();
-
-  // Crimson waist sash and rose
-  ctx.fillStyle = '#991b1b';
-  ctx.fillRect(155, 480, 202, 28);
-  ctx.fillStyle = '#dc2626';
-  ctx.beginPath();
-  ctx.arc(256, 494, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Pale porcelain doll face
-  const faceGrad = ctx.createRadialGradient(256, 260, 10, 256, 260, 95);
-  faceGrad.addColorStop(0, '#fffbf5');
-  faceGrad.addColorStop(0.7, '#f7eee1');
-  faceGrad.addColorStop(1, '#dfcebb');
-  ctx.fillStyle = faceGrad;
-  ctx.beginPath();
-  ctx.ellipse(256, 265, 78, 92, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Rosy round doll cheeks
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
-  ctx.beginPath();
-  ctx.arc(195, 290, 22, 0, Math.PI * 2);
-  ctx.arc(317, 290, 22, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Large glossy staring blue doll eyes with dark shadows
-  const drawAnnabelleEye = (x: number, y: number) => {
-    // Sunken eye socket shadow
-    ctx.fillStyle = 'rgba(60, 25, 25, 0.45)';
-    ctx.beginPath();
-    ctx.arc(x, y, 24, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sclera
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.arc(x, y, 16, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Piercing ice-blue iris
-    const iris = ctx.createRadialGradient(x, y, 2, x, y, 13);
-    iris.addColorStop(0, '#38bdf8');
-    iris.addColorStop(0.7, '#0284c7');
-    iris.addColorStop(1, '#082f49');
-    ctx.fillStyle = iris;
-    ctx.beginPath();
-    ctx.arc(x, y, 12, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dilated black pupil
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(x, y, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Glint highlight
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(x - 3, y - 3, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Thick doll eyelashes
-    ctx.strokeStyle = '#1e1b18';
-    ctx.lineWidth = 2;
-    for (let l = -4; l <= 4; l++) {
-      ctx.beginPath();
-      ctx.moveTo(x + l * 4, y - 16);
-      ctx.lineTo(x + l * 5.5, y - 24);
-      ctx.stroke();
-    }
-  };
-
-  drawAnnabelleEye(208, 245);
-  drawAnnabelleEye(304, 245);
-
-  // Thin arched doll eyebrows
-  ctx.strokeStyle = '#522915';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.arc(208, 235, 24, Math.PI + 0.3, -0.3);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(304, 235, 24, Math.PI + 0.3, -0.3);
-  ctx.stroke();
-
-  // Small button porcelain nose
-  ctx.fillStyle = '#d4b79b';
-  ctx.beginPath();
-  ctx.arc(256, 280, 5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Chilling unnerving crimson painted smile
-  ctx.fillStyle = '#b91c1c';
-  ctx.beginPath();
-  ctx.moveTo(215, 318);
-  ctx.quadraticCurveTo(256, 345, 297, 318);
-  ctx.quadraticCurveTo(256, 328, 215, 318);
-  ctx.fill();
-  ctx.strokeStyle = '#7f1d1d';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Porcelain cracks across cheek and forehead
-  ctx.strokeStyle = 'rgba(78, 42, 28, 0.65)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(225, 270);
-  ctx.lineTo(210, 305);
-  ctx.lineTo(218, 325);
-  ctx.lineTo(200, 345);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(280, 205);
-  ctx.lineTo(295, 235);
-  ctx.lineTo(320, 248);
-  ctx.stroke();
-
-  // Bloody streak down left eye
-  ctx.fillStyle = 'rgba(153, 27, 27, 0.75)';
-  ctx.fillRect(206, 260, 3.5, 55);
-
-  // Label at bottom
-  ctx.font = 'bold 22px Cinzel, serif';
-  ctx.fillStyle = '#d97706';
-  ctx.textAlign = 'center';
-  ctx.fillText('ANNABELLE • 1888', 256, 615);
-
-  return createTextureFromCanvas(canvas);
-}
-
-// 16. Cursed Doll Family Portraits (Family gatherings with Tatya & Annabelle)
+// 15. Cursed Haveli Heritage & Ancestor Portraits
 export function createCursedDollFamilyTexture(index = 0): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1438,11 +1245,11 @@ export function createCursedDollFamilyTexture(index = 0): THREE.CanvasTexture {
   ctx.strokeRect(22, 22, 468, 596);
 
   if (index === 0) {
-    // "THE CURSED FAMILY GATHERING" — Tatya Vinchu & Annabelle seated together with doll children
+    // "THE CURSED HAVELI PACT" — Tatya Vinchu & Kalapur Matriarch Ghost
     ctx.font = 'bold 20px Cinzel, serif';
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
-    ctx.fillText('THE DOLL FAMILY', 256, 50);
+    ctx.fillText('THE HAVELI PACT', 256, 50);
 
     // Antique sofa bench
     ctx.fillStyle = '#450a0a';
@@ -1451,27 +1258,21 @@ export function createCursedDollFamilyTexture(index = 0): THREE.CanvasTexture {
     ctx.fillRect(90, 330, 332, 70);
 
     // Tatya Vinchu (Left side, in red plaid shirt)
-    // Blue pants
     ctx.fillStyle = '#1e3a8a';
     ctx.fillRect(125, 420, 85, 110);
-    // Red plaid shirt
     ctx.fillStyle = '#b91c1c';
     ctx.fillRect(115, 300, 105, 130);
-    // Plaid lines
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(125, 310, 85, 110);
-    // Tatya Head
     ctx.fillStyle = '#fed7aa';
     ctx.beginPath();
     ctx.arc(165, 230, 48, 0, Math.PI * 2);
     ctx.fill();
-    // Wild auburn/red hair
     ctx.fillStyle = '#991b1b';
     ctx.beginPath();
     ctx.arc(165, 205, 54, Math.PI, 0);
     ctx.fill();
-    // Tatya staring eyes
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(150, 230, 10, 0, Math.PI * 2);
@@ -1482,66 +1283,44 @@ export function createCursedDollFamilyTexture(index = 0): THREE.CanvasTexture {
     ctx.arc(150, 230, 5, 0, Math.PI * 2);
     ctx.arc(180, 230, 5, 0, Math.PI * 2);
     ctx.fill();
-    // Red curved smile
     ctx.strokeStyle = '#dc2626';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(165, 250, 18, 0.2, Math.PI - 0.2);
     ctx.stroke();
 
-    // Annabelle Doll (Right side, in vintage white dress)
-    // White dress
-    ctx.fillStyle = '#f1f5f9';
+    // Kalapur Ghost Matriarch (Right side, tattered ivory sari & crimson tilak)
+    ctx.fillStyle = '#e5e0d5';
     ctx.fillRect(295, 320, 100, 190);
-    // Red sash
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#7f1d1d';
     ctx.fillRect(300, 410, 90, 18);
-    // Head
-    ctx.fillStyle = '#ffedd5';
+    ctx.fillStyle = '#d6d3d1';
     ctx.beginPath();
     ctx.arc(345, 240, 44, 0, Math.PI * 2);
     ctx.fill();
-    // Braided hair
-    ctx.fillStyle = '#78350f';
+    ctx.fillStyle = '#0f0e11';
     ctx.beginPath();
-    ctx.arc(345, 220, 48, Math.PI, 0);
+    ctx.arc(345, 222, 50, Math.PI, 0);
     ctx.fill();
-    // Pigtails
-    ctx.fillRect(295, 240, 16, 90);
-    ctx.fillRect(380, 240, 16, 90);
-    // Annabelle eyes (cyan/blue)
-    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(293, 240, 16, 115);
+    ctx.fillRect(382, 240, 16, 115);
+    ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.arc(330, 240, 9, 0, Math.PI * 2);
-    ctx.arc(360, 240, 9, 0, Math.PI * 2);
+    ctx.arc(345, 224, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#0284c7';
+    ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.arc(330, 240, 5, 0, Math.PI * 2);
-    ctx.arc(360, 240, 5, 0, Math.PI * 2);
-    ctx.fill();
-    // Red lips
-    ctx.fillStyle = '#b91c1c';
-    ctx.beginPath();
-    ctx.arc(345, 262, 7, 0, Math.PI);
+    ctx.arc(330, 244, 6, 0, Math.PI * 2);
+    ctx.arc(360, 244, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Child puppet standing behind them
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(225, 240, 62, 110);
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.arc(256, 175, 28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(247, 175, 4, 0, Math.PI * 2);
-    ctx.arc(265, 175, 4, 0, Math.PI * 2);
-    ctx.fill();
+    // Central brass kalash idol
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(236, 305, 40, 52);
 
     ctx.font = '16px Cinzel, serif';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('TATYA & ANNABELLE • UNITED IN CURSE', 256, 590);
+    ctx.fillText('TATYA & KALAPUR WRAITH • BOUND IN BLOOD', 256, 590);
   } else if (index === 1) {
     // "THE TWIN PORCELAIN SISTERS"
     ctx.font = 'bold 20px Cinzel, serif';
@@ -3344,214 +3123,7 @@ export function createMumbaiBusPlateTexture(): THREE.CanvasTexture {
   return createTextureFromCanvas(canvas);
 }
 
-// 43. Cracked Porcelain Horror Doll Partner Textures (Annabelle-style pale cracked skin, smoky wide blue eyes, crimson cheeks & dark eerie smile)
-export function createPartnerDollFaceTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Pale bone-white porcelain base with aged sepia corners
-  const bg = ctx.createRadialGradient(256, 250, 40, 256, 256, 280);
-  bg.addColorStop(0, '#eee9e1');
-  bg.addColorStop(0.65, '#d8d0c5');
-  bg.addColorStop(1, '#9c9186');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle grime & forehead vignette
-  for (let i = 0; i < 400; i++) {
-    ctx.fillStyle = `rgba(45,35,28,${Math.random() * 0.055})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 5, 5);
-  }
-
-  // Deep smoky dark shadow around both large orbital sockets
-  for (const ex of [188, 324]) {
-    const eyeShadow = ctx.createRadialGradient(ex, 224, 18, ex, 224, 58);
-    eyeShadow.addColorStop(0, 'rgba(18, 12, 14, 0.92)');
-    eyeShadow.addColorStop(0.65, 'rgba(38, 22, 24, 0.55)');
-    eyeShadow.addColorStop(1, 'rgba(38, 22, 24, 0)');
-    ctx.fillStyle = eyeShadow;
-    ctx.beginPath();
-    ctx.arc(ex, 224, 58, 0, Math.PI * 2);
-    ctx.fill();
-
-    // High thin arched dark brows
-    ctx.strokeStyle = '#241816';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(ex - 38, 184);
-    ctx.quadraticCurveTo(ex, 162, ex + 38, 184);
-    ctx.stroke();
-
-    // Big glossy sclera
-    ctx.fillStyle = '#e7e5df';
-    ctx.beginPath();
-    ctx.ellipse(ex, 224, 34, 30, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Wide pale eerie icy-blue irises (exact wide-eyed porcelain doll stare)
-    const irisGrad = ctx.createRadialGradient(ex, 224, 5, ex, 224, 21);
-    irisGrad.addColorStop(0, '#7dd3fc');
-    irisGrad.addColorStop(0.55, '#38bdf8');
-    irisGrad.addColorStop(0.88, '#1e3a5f');
-    irisGrad.addColorStop(1, '#090d16');
-    ctx.fillStyle = irisGrad;
-    ctx.beginPath();
-    ctx.arc(ex, 224, 21, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sharp black pinpoint pupil & cold glass catchlight
-    ctx.fillStyle = '#050507';
-    ctx.beginPath();
-    ctx.arc(ex, 224, 9.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.beginPath();
-    ctx.arc(ex - 7, 216, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Heavy lower dark lash smudging
-    ctx.strokeStyle = '#110b0c';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(ex, 224, 34, 30, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Painted doll nose shadow & delicate nostrils
-  ctx.fillStyle = 'rgba(85, 65, 60, 0.36)';
-  ctx.beginPath();
-  ctx.ellipse(256, 276, 15, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#2d1c1b';
-  ctx.beginPath();
-  ctx.arc(248, 281, 3.6, 0, Math.PI * 2);
-  ctx.arc(264, 281, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Prominent crimson-rose painted porcelain cheeks
-  for (const cx of [146, 366]) {
-    const blush = ctx.createRadialGradient(cx, 312, 8, cx, 312, 54);
-    blush.addColorStop(0, 'rgba(185, 28, 38, 0.85)');
-    blush.addColorStop(0.55, 'rgba(153, 27, 27, 0.48)');
-    blush.addColorStop(1, 'rgba(153, 27, 27, 0)');
-    ctx.fillStyle = blush;
-    ctx.beginPath();
-    ctx.arc(cx, 312, 54, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Dark blood-plum wide eerie open doll grin
-  ctx.fillStyle = '#1b070a';
-  ctx.beginPath();
-  ctx.moveTo(192, 336);
-  ctx.quadraticCurveTo(256, 392, 320, 336);
-  ctx.quadraticCurveTo(256, 354, 192, 336);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = '#6b121b';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(188, 336);
-  ctx.quadraticCurveTo(256, 396, 324, 336);
-  ctx.stroke();
-
-  // Faint upper row of stained porcelain teeth
-  ctx.fillStyle = '#dfd6c7';
-  for (let t = -3; t <= 3; t++) {
-    ctx.fillRect(256 + t * 14 - 5, 344 + Math.abs(t) * 1.5, 10, 12);
-  }
-
-  // Aged porcelain hairline cracks across cheek & forehead
-  ctx.strokeStyle = 'rgba(42, 30, 26, 0.62)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(174, 126);
-  ctx.lineTo(185, 152);
-  ctx.lineTo(176, 174);
-  ctx.moveTo(342, 268);
-  ctx.lineTo(364, 294);
-  ctx.lineTo(356, 332);
-  ctx.lineTo(372, 355);
-  ctx.stroke();
-
-  return createTextureFromCanvas(canvas);
-}
-
-export function createPartnerCrackBumpTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, 256, 256);
-
-  ctx.strokeStyle = '#1e1e1e';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(86, 54);
-  ctx.lineTo(94, 74);
-  ctx.lineTo(88, 92);
-  ctx.moveTo(172, 134);
-  ctx.lineTo(184, 150);
-  ctx.lineTo(178, 172);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-export function createPartnerVictorianDressTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#dedad2';
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle vertical pleated Victorian skirt shadows
-  for (let x = 0; x < 256; x += 16) {
-    const grad = ctx.createLinearGradient(x, 0, x + 16, 0);
-    grad.addColorStop(0, 'rgba(60, 52, 46, 0.14)');
-    grad.addColorStop(0.5, 'rgba(255, 252, 245, 0.25)');
-    grad.addColorStop(1, 'rgba(60, 52, 46, 0.18)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, 0, 16, 256);
-  }
-
-  // Aged hem dust & dried crimson splatters near skirt bottom
-  const hem = ctx.createLinearGradient(0, 185, 0, 256);
-  hem.addColorStop(0, 'rgba(40, 32, 26, 0)');
-  hem.addColorStop(1, 'rgba(48, 35, 28, 0.42)');
-  ctx.fillStyle = hem;
-  ctx.fillRect(0, 185, 256, 71);
-
-  for (let i = 0; i < 18; i++) {
-    ctx.fillStyle = 'rgba(110, 18, 24, 0.35)';
-    ctx.beginPath();
-    ctx.arc(Math.random() * 256, 175 + Math.random() * 75, 2 + Math.random() * 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Subtle lace embroidery band near bottom
-  ctx.strokeStyle = 'rgba(248, 246, 240, 0.72)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([4, 4]);
-  ctx.strokeRect(0, 224, 256, 16);
-  ctx.setLineDash([]);
-
-  const tex = createTextureFromCanvas(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
-}
-
-// 44. Glowing Alien Circuit & Glyphs Panel Texture (UFO Pad & Bio-Keycard)
+// 43. Glowing Alien Circuit & Glyphs Panel Texture (UFO Pad & Bio-Keycard)
 export function createAlienTechTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;

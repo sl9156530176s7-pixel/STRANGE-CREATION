@@ -135,7 +135,7 @@ export const RateUsModal: React.FC<RateUsModalProps> = ({ open, onClose, onSaved
                 Thank You for Your {stars}/5 Rating
               </h3>
               <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
-                Your rating for <strong className="text-white">The Curse of Kalapur</strong> has been saved on your device.
+                Your rating for <strong className="text-white">The Curse of Kalapur</strong> has been saved and synced for Strange Creation Studio.
               </p>
             </div>
 

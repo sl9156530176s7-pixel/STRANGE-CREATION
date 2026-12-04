@@ -93,7 +93,7 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "revision": "5ee6d2402b0a0c5fd0e14d09e1a5ec20"
   }, {
     "url": "index.html",
-    "revision": "c96795bd0c8f01937d4a94f1715b056a"
+    "revision": "29de1498d2fc414ebb7022d1e010c580"
   }, {
     "url": "favicon.svg",
     "revision": "d8334d4ff07ed925f40135fc3ffcc00c"
@@ -149,19 +149,19 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "url": "icons/apple-touch-icon.png",
     "revision": "a13a88b3b44e58a1b358eea91493fd1c"
   }, {
-    "url": "assets/vendor-three-DadjZKmv.js",
+    "url": "assets/vendor-three-B1xOUSJ0.js",
     "revision": null
   }, {
     "url": "assets/kalapur_official_logo_1793628694332-B4d8jVKw.jpg",
     "revision": null
   }, {
-    "url": "assets/index-tk_2VKRg.css",
+    "url": "assets/index-Exn3EQ4e.css",
     "revision": null
   }, {
-    "url": "assets/index-C7FAgC1q.js",
+    "url": "assets/index-CCIKHIHN.js",
     "revision": null
   }, {
-    "url": "assets/GameCanvas-C_x3x-6_.js",
+    "url": "assets/GameCanvas-QlEnzkt2.js",
     "revision": null
   }, {
     "url": "assets/aistudio/image_62e2902e.png",

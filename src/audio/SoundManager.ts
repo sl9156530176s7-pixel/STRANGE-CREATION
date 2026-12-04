@@ -1674,31 +1674,83 @@ class SoundManager {
     });
   }
 
-  // Eerie High-Pitched Porcelain Doll Partner Laugh / Chime
-  public playPartnerDollLaugh(pan = 0) {
+  // Violent Dagger/Claw Slash + Double Jaw Bite Crunch Strike on Villain Kill
+  public playKillBiteStrike(isTatya: boolean) {
     if (!this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
-    const panner = this.ctx.createStereoPanner();
-    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
-    panner.connect(this.sfxGain);
+    const noiseBuffer = this.createNoiseBuffer();
 
-    const notes = [880, 987.77, 783.99, 659.25];
-    notes.forEach((n, idx) => {
-      if (!this.ctx) return;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      const t = now + idx * 0.13;
-      osc.frequency.setValueAtTime(n, t);
-      osc.frequency.exponentialRampToValueAtTime(n * 0.92, t + 0.11);
-      g.gain.setValueAtTime(0.004, t);
-      g.gain.linearRampToValueAtTime(0.16, t + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-      osc.connect(g);
-      g.connect(panner);
-      osc.start(t);
-      osc.stop(t + 0.15);
-    });
+    // 1. Sharp metallic blade slash (Tatya) or spectral claw swipe (Ghost) at t=0.04s
+    if (noiseBuffer) {
+      const slashNoise = this.ctx.createBufferSource();
+      slashNoise.buffer = noiseBuffer;
+      const slashFilter = this.ctx.createBiquadFilter();
+      slashFilter.type = 'bandpass';
+      slashFilter.frequency.setValueAtTime(isTatya ? 3200 : 1850, now + 0.04);
+      slashFilter.frequency.exponentialRampToValueAtTime(620, now + 0.28);
+      slashFilter.Q.setValueAtTime(2.6, now + 0.04);
+      const slashGain = this.ctx.createGain();
+      slashGain.gain.setValueAtTime(0.001, now);
+      slashGain.gain.linearRampToValueAtTime(0.55, now + 0.06);
+      slashGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      slashNoise.connect(slashFilter);
+      slashFilter.connect(slashGain);
+      slashGain.connect(this.sfxGain);
+      slashNoise.start(now + 0.04);
+      slashNoise.stop(now + 0.36);
+    }
+
+    // Metallic ring on Tatya knife swipe
+    if (isTatya) {
+      const bladePing = this.ctx.createOscillator();
+      const pingGain = this.ctx.createGain();
+      bladePing.type = 'triangle';
+      bladePing.frequency.setValueAtTime(2480, now + 0.05);
+      bladePing.frequency.exponentialRampToValueAtTime(1120, now + 0.32);
+      pingGain.gain.setValueAtTime(0.22, now + 0.05);
+      pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      bladePing.connect(pingGain);
+      pingGain.connect(this.sfxGain);
+      bladePing.start(now + 0.05);
+      bladePing.stop(now + 0.38);
+    }
+
+    // 2. Two timed CHOMP / Bone-Crunch Bite Impacts (at t=0.45s & t=1.12s)
+    const biteTimes = [0.46, 1.12];
+    for (const offset of biteTimes) {
+      const t = now + offset;
+      // Heavy jaw slam sub-thud
+      const jawThud = this.ctx.createOscillator();
+      const thudGain = this.ctx.createGain();
+      jawThud.type = 'sawtooth';
+      jawThud.frequency.setValueAtTime(165, t);
+      jawThud.frequency.exponentialRampToValueAtTime(36, t + 0.22);
+      thudGain.gain.setValueAtTime(0.65, t);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      jawThud.connect(thudGain);
+      thudGain.connect(this.sfxGain);
+      jawThud.start(t);
+      jawThud.stop(t + 0.27);
+
+      // Sharp teeth snap & flesh crunch crackle
+      if (noiseBuffer) {
+        const crunchSrc = this.ctx.createBufferSource();
+        crunchSrc.buffer = noiseBuffer;
+        const crunchBP = this.ctx.createBiquadFilter();
+        crunchBP.type = 'bandpass';
+        crunchBP.frequency.setValueAtTime(1450, t);
+        crunchBP.frequency.exponentialRampToValueAtTime(420, t + 0.16);
+        crunchBP.Q.setValueAtTime(1.8, t);
+        const crunchGain = this.ctx.createGain();
+        crunchGain.gain.setValueAtTime(0.58, t);
+        crunchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        crunchSrc.connect(crunchBP);
+        crunchBP.connect(crunchGain);
+        crunchGain.connect(this.sfxGain);
+        crunchSrc.start(t);
+        crunchSrc.stop(t + 0.22);
+      }
+    }
   }
 
   public dispose() {

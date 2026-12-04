@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { gameState, GameSettings } from '../game/gameState';
 import { soundManager } from '../audio/SoundManager';
-import { Play, RotateCcw, Settings, HelpCircle, X, Volume2, Shield, Eye, Flame, Compass, Youtube, Image as ImageIcon, Music, Download, Globe, RefreshCw, Star, Sun, Moon } from 'lucide-react';
+import { Play, RotateCcw, Settings, HelpCircle, X, Volume2, Shield, Eye, Flame, Compass, Youtube, Image as ImageIcon, Music, Download, Globe, RefreshCw, Star, Sun, Moon, Heart } from 'lucide-react';
 import officialLogoImg from '../assets/images/kalapur_official_logo_1793628694332.jpg';
 
 interface MainMenuProps {
@@ -12,6 +12,9 @@ interface MainMenuProps {
   onBackToWebsite?: () => void;
   onInstallApp?: () => void;
   onRateUs?: () => void;
+  liked?: boolean;
+  totalLikes?: number;
+  onToggleLike?: () => void;
   updateAvailable?: boolean;
   onApplyUpdate?: () => void;
 }
@@ -23,6 +26,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onBackToWebsite,
   onInstallApp,
   onRateUs,
+  liked,
+  totalLikes = 0,
+  onToggleLike,
   updateAvailable,
   onApplyUpdate,
 }) => {
@@ -280,22 +286,35 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </button>
         )}
 
-        {/* Install App, Rate Us & Back to Website */}
-        {(onInstallApp || onRateUs || onBackToWebsite) && (
-          <div className="col-span-2 md:col-span-1 flex gap-2">
+        {/* Install App, Like, Rate Us & Website */}
+        {(onInstallApp || onRateUs || onToggleLike || onBackToWebsite) && (
+          <div className="col-span-2 md:col-span-1 flex flex-wrap gap-2">
             {onInstallApp && (
               <button
                 onClick={onInstallApp}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-red-950/60 hover:bg-red-900/80 border border-red-800/60 rounded text-red-200 text-[11px] tracking-wider uppercase font-semibold transition-all cursor-pointer"
+                className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-3 py-2 bg-red-950/60 hover:bg-red-900/80 border border-red-800/60 rounded text-red-200 text-[11px] tracking-wider uppercase font-semibold transition-all cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Install App</span>
               </button>
             )}
+            {onToggleLike && (
+              <button
+                onClick={onToggleLike}
+                className={`flex-1 min-w-[82px] flex items-center justify-center gap-1.5 px-3 py-2 border rounded text-[11px] tracking-wider uppercase font-semibold transition-all cursor-pointer ${
+                  liked
+                    ? 'bg-rose-950/80 border-rose-500/80 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.3)]'
+                    : 'bg-stone-950/75 hover:bg-stone-900 border-stone-700 text-stone-200'
+                }`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-500 text-rose-500' : 'text-rose-400'}`} />
+                <span>{liked ? 'Liked' : 'Like'}{totalLikes > 0 ? ` (${totalLikes})` : ''}</span>
+              </button>
+            )}
             {onRateUs && (
               <button
                 onClick={onRateUs}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/60 rounded text-amber-200 text-[11px] tracking-wider uppercase font-semibold transition-all cursor-pointer"
+                className="flex-1 min-w-[82px] flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-950/50 hover:bg-amber-900/60 border border-amber-700/60 rounded text-amber-200 text-[11px] tracking-wider uppercase font-semibold transition-all cursor-pointer"
               >
                 <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                 <span>Rate Us</span>
@@ -304,7 +323,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {onBackToWebsite && (
               <button
                 onClick={onBackToWebsite}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-stone-950/70 hover:bg-stone-900 border border-stone-800 rounded text-stone-300 text-[11px] tracking-wider uppercase transition-all cursor-pointer"
+                className="flex-1 min-w-[82px] flex items-center justify-center gap-1.5 px-3 py-2 bg-stone-950/70 hover:bg-stone-900 border border-stone-800 rounded text-stone-300 text-[11px] tracking-wider uppercase transition-all cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>Website</span>
@@ -504,8 +523,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {/* Villain Selection */}
                 <div className="flex justify-between items-center pt-2">
                   <div className="flex flex-col">
-                    <span className="font-semibold text-stone-200">Horror Villain</span>
-                    <span className="text-[10px] text-stone-500">Select mansion antagonist</span>
+                    <span className="font-semibold text-stone-200">Primary Stalker</span>
+                    <span className="text-[10px] text-stone-500">Both Tatya &amp; Kalapur Ghost hunt you</span>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -623,21 +642,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <Flame className="w-4 h-4" /> 4 Ways to Escape Kalapur House
                   </h3>
                   <p className="text-stone-300 text-xs leading-relaxed">
-                    First restore the Ancestor Photo Frame to the Grand Foyer Exit Door (or use the Secret Library Passage to reach the Mystic Sanctum). Once outside, escape via the{' '}
-                    <strong className="text-red-400">Courtyard Iron Gate</strong>, the{' '}
-                    <strong className="text-red-400">Red Mumbai BEST Bus</strong> in the garage, the{' '}
+                    First restore the Ancestor Photo Frame to the Grand Foyer Exit Door (or use the Secret Library Passage). Once outside, escape via the{' '}
+                    <strong className="text-red-400">Courtyard Iron Gate</strong>, open the door &amp; step inside the{' '}
+                    <strong className="text-red-400">Red Mumbai BEST Bus</strong> (find its Steering Wheel &amp; Parking Button in the Washrooms and Key in the Underground Crypt), the{' '}
                     <strong className="text-teal-300">Underground Crypt River Boat</strong>, or beam aboard the{' '}
-                    <strong className="text-cyan-300">Hovering Courtyard Alien UFO</strong> using the Cosmic Crystal, Signal Transmitter, and Bio-Keycard!
+                    <strong className="text-cyan-300">Hovering Courtyard Alien UFO</strong>!
                   </p>
                 </div>
 
                 <div>
                   <h3 className="text-red-400 font-serif font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <Eye className="w-4 h-4" /> Tatya Vinchu &amp; His Porcelain Doll Partner
+                    <Eye className="w-4 h-4" /> Tatya Vinchu &amp; The Kalapur Ghost
                   </h3>
                   <ul className="text-xs text-stone-300 space-y-1.5 list-disc list-inside">
-                    <li>Tatya and his possessed Porcelain Doll partner roam every room across all 4 floors (Crypt, Ground, Upper, and Attic).</li>
-                    <li>When your screen distorts and your heartbeat accelerates, one of them is hunting nearby — the Doll alerts Tatya if she spots you!</li>
+                    <li>Both Tatya Vinchu and the glowing Kalapur Ghost roam freely across every corridor, staircase, and room on all 4 floors.</li>
+                    <li>When your screen distorts and your heartbeat accelerates, one of them is hunting nearby — spotting you alerts the other!</li>
                     <li>Hide inside wardrobes or under beds with <strong>[E]</strong>, or take refuge inside the Ground Floor Puja Shrine.</li>
                     <li>Use <strong>[Q]</strong> Brass Lotas to lure both villains away or <strong>[G]</strong> Sacred Vibhuti Ash to stun them for 9 seconds.</li>
                   </ul>

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildKalapurHouse, getFloorColliders, getMansionFloorHeight, HouseData, InteractiveObject } from '../game/houseGeometry';
 import { PlayerController } from '../game/player';
-import { KalapurGhost, KalapurPartnerDoll } from '../game/ghost';
+import { KalapurGhost } from '../game/ghost';
 import { soundManager } from '../audio/SoundManager';
 import { gameState } from '../game/gameState';
 
@@ -11,7 +11,7 @@ interface GameCanvasProps {
   mode: 'menu' | 'playing' | 'ending';
   sessionKey: number;
   isContinueSession: boolean;
-  onCatchPlayer: () => void;
+  onCatchPlayer: (killer: 'tatya' | 'ghost') => void;
   onInteractiveChange: (interactive: InteractiveObject | null) => void;
   onSaveProgress: () => void;
 }
@@ -65,13 +65,13 @@ function syncHouseWithGameState(houseData: HouseData) {
     } else if (item.type === 'bell' && gameState.hasTantricBell) {
       item.collected = true;
       item.mesh.visible = false;
-    } else if (item.type === 'fuel_can' && gameState.hasFuelCan) {
+    } else if (item.type === 'bus_steering' && (gameState.hasBusSteering || gameState.busSteeringInstalled)) {
       item.collected = true;
       item.mesh.visible = false;
-    } else if (item.type === 'car_battery' && gameState.hasCarBattery) {
+    } else if (item.type === 'bus_parking_btn' && (gameState.hasBusParkingButton || gameState.busParkingReleased)) {
       item.collected = true;
       item.mesh.visible = false;
-    } else if (item.type === 'car_key' && gameState.hasCarKey) {
+    } else if (item.type === 'car_key' && (gameState.hasCarKey || gameState.carStarted)) {
       item.collected = true;
       item.mesh.visible = false;
     } else if (item.type === 'oars' && gameState.hasBoatOars) {
@@ -124,11 +124,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const playerRef = useRef<PlayerController | null>(null);
   const ghostRef = useRef<KalapurGhost | null>(null);
-  const partnerDollRef = useRef<KalapurPartnerDoll | null>(null);
+  const secondaryGhostRef = useRef<KalapurGhost | null>(null);
   const houseDataRef = useRef<HouseData | null>(null);
 
   const isMobileRef = useRef(false);
   const isJumpscaringRef = useRef(false);
+  const killingGhostRef = useRef<KalapurGhost | null>(null);
+  const killElapsedRef = useRef(0);
+  const killCamForwardRef = useRef(new THREE.Vector3(0, 0, -1));
+  const killLookTargetRef = useRef(new THREE.Vector3());
   const catchTimeoutRef = useRef<number | null>(null);
   const kitchenScaredRef = useRef(false);
   const whisperTimerRef = useRef(7.0);
@@ -202,7 +206,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     player.setPosition(gameState.checkpointPos, gameState.checkpointRot);
     ghost.resetToStart();
     ghost.updateVillainModel();
-    partnerDollRef.current?.resetToStart();
+    secondaryGhostRef.current?.resetToStart();
+    secondaryGhostRef.current?.updateVillainModel();
     soundManager.startTatyaTrack();
     soundManager.setMusicMood('explore');
   }, [sessionKey, isContinueSession]);
@@ -293,14 +298,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     houseDataRef.current = houseData;
     scene.add(houseData.root);
 
-    // Build Kalapur Ghost & Side Porcelain Doll Partner
-    const ghost = new KalapurGhost(houseData.ghostWaypoints);
+    // Build Dual Roaming Villains: Tatya Vinchu + The Kalapur Ghost
+    const ghost = new KalapurGhost(houseData.ghostWaypoints, 'primary');
     ghostRef.current = ghost;
     scene.add(ghost.mesh);
 
-    const partnerDoll = new KalapurPartnerDoll();
-    partnerDollRef.current = partnerDoll;
-    scene.add(partnerDoll.mesh);
+    const secondaryGhost = new KalapurGhost(
+      houseData.ghostWaypoints,
+      'partner',
+      new THREE.Vector3(0, 0, -13.5)
+    );
+    secondaryGhostRef.current = secondaryGhost;
+    scene.add(secondaryGhost.mesh);
 
     // Build Player Controller
     const player = new PlayerController(camera, renderer.domElement);
@@ -316,7 +325,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       player.setPosition(gameState.checkpointPos, gameState.checkpointRot);
       ghost.resetToStart();
       ghost.updateVillainModel();
-      partnerDoll.resetToStart();
+      secondaryGhost.resetToStart();
+      secondaryGhost.updateVillainModel();
       soundManager.startTatyaTrack();
     }
 
@@ -409,15 +419,22 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       const dist = ghost.position.distanceTo(player.position);
       const vertDiff = Math.abs(ghost.position.y - player.feetY);
-      const pDist = partnerDoll.position.distanceTo(player.position);
-      const pVertDiff = Math.abs(partnerDoll.position.y - player.feetY);
+      const pDist = secondaryGhost.position.distanceTo(player.position);
+      const pVertDiff = Math.abs(secondaryGhost.position.y - player.feetY);
       const hitMain = dist <= 6.2 && vertDiff <= 3.0;
       const hitPartner = pDist <= 6.2 && pVertDiff <= 3.0;
       if (hitMain) ghost.stun(9.0);
-      if (hitPartner) partnerDoll.stun(9.0);
+      if (hitPartner) secondaryGhost.stun(9.0);
       if (hitMain || hitPartner) {
+        gameState.villainStunTimer = 9.0;
+        const hitLabel =
+          hitMain && hitPartner
+            ? 'Both Villains'
+            : (hitMain ? ghost.activeVillain : secondaryGhost.activeVillain) === 'tatya'
+            ? 'Tatya Vinchu'
+            : 'The Kalapur Ghost';
         gameState.showSubtitle(
-          `VIBHUTI FLASH! ${hitMain && hitPartner ? 'Both Villains' : hitPartner ? 'Porcelain Doll' : 'Villain'} stunned for 9 seconds — RUN! (${gameState.stunCharges} left)`,
+          `VIBHUTI FLASH! ${hitLabel} stunned for 9 seconds — RUN! (${gameState.stunCharges} left)`,
           4200
         );
       } else {
@@ -774,8 +791,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         }
       }
 
-      // 3B. 1954 Garage Car Headlights (only enabled when Battery installed)
-      const carBattOn = gameState.carBatteryInstalled;
+      // 3B. Red Mumbai Bus Dashboard Steering, Parking LED & Headlights
+      if (activeHouse.busSteeringMesh) {
+        activeHouse.busSteeringMesh.visible = gameState.busSteeringInstalled || gameState.carStarted;
+      }
+      if (activeHouse.busParkingLedMesh) {
+        const parkMat = activeHouse.busParkingLedMesh.material as THREE.MeshBasicMaterial;
+        parkMat.color.setHex(
+          gameState.busParkingReleased || gameState.carStarted ? 0x22c55e : 0xef4444
+        );
+      }
+      const carBattOn = gameState.busParkingReleased || gameState.carStarted;
       if (lastCarBattVisual !== carBattOn) {
         lastCarBattVisual = carBattOn;
         if (activeHouse.carHeadlights) {
@@ -874,14 +900,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             }, 600);
           }
 
-          // Chilling Spatial Puppet Giggle / Tantric Whisper
+          // Chilling Spatial Puppet Giggle / Tantric Whisper from closest villain
           whisperTimerRef.current -= delta;
           if (whisperTimerRef.current <= 0) {
             whisperTimerRef.current = 9 + Math.random() * 14;
-            const distToGhost = ghost.position.distanceTo(player.position);
-            if (distToGhost < 16) {
-              const pan = Math.max(-1, Math.min(1, (ghost.position.x - player.position.x) / 10));
-              if (gameState.settings.villainType === 'tatya' && Math.random() > 0.35) {
+            const d1 = ghost.position.distanceTo(player.position);
+            const d2 = secondaryGhost.position.distanceTo(player.position);
+            const nearest = d1 <= d2 ? ghost : secondaryGhost;
+            const distToNearest = Math.min(d1, d2);
+            if (distToNearest < 16) {
+              const pan = Math.max(-1, Math.min(1, (nearest.position.x - player.position.x) / 10));
+              if (nearest.activeVillain === 'tatya' && Math.random() > 0.35) {
                 soundManager.playPuppetGiggle(pan);
                 gameState.showSubtitle('A sinister wooden giggle echoes in the dark...', 2800);
               } else {
@@ -927,11 +956,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 dec.mesh.position.y = floorY + 0.1;
                 soundManager.playDecoyThrowClang();
                 const alertedMain = ghost.position.distanceTo(dec.mesh.position) < 26;
-                const alertedPartner = partnerDoll.position.distanceTo(dec.mesh.position) < 24;
+                const alertedPartner = secondaryGhost.position.distanceTo(dec.mesh.position) < 26;
                 if (alertedMain) ghost.investigatePosition(dec.mesh.position);
-                if (alertedPartner) partnerDoll.investigatePosition(dec.mesh.position);
+                if (alertedPartner) secondaryGhost.investigatePosition(dec.mesh.position);
                 if (alertedMain || alertedPartner) {
-                  gameState.showSubtitle('CLANG! The Brass Lota echoed — Villains are investigating the sound!', 3200);
+                  gameState.showSubtitle('CLANG! The Brass Lota echoed — Tatya & Ghost are investigating!', 3200);
                 }
               }
             } else if (dec.age > 3.2) {
@@ -972,23 +1001,35 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             callbacksRef.current.onInteractiveChange(player.currentInteractive);
           }
 
-          const triggerCatch = (byPartner: boolean) => {
+          const triggerCatch = (catchingGhost: KalapurGhost) => {
             if (isJumpscaringRef.current) return;
             isJumpscaringRef.current = true;
-            if (byPartner) {
-              soundManager.playPartnerDollLaugh(0);
-              soundManager.playTatyaCurseStrike();
-              gameState.showSubtitle('PORCELAIN DOLL CAUGHT YOU! "WE NEVER LET YOU LEAVE KALAPUR!"', 4000);
-              player.camera.lookAt(partnerDoll.position.x, partnerDoll.position.y + 1.55, partnerDoll.position.z);
-            } else {
-              soundManager.playTatyaCurseStrike();
-              const villainName =
-                gameState.settings.villainType === 'tatya' ? 'TATYA VINCHOO' : 'THE KALAPUR GHOST';
-              gameState.showSubtitle(`${villainName} CURSE STRUCK! "OM PHAT SWAHA!"`, 4000);
-              const targetLookY = gameState.settings.villainType === 'tatya' ? 1.8 : 2.4;
-              player.camera.lookAt(ghost.position.x, ghost.position.y + targetLookY, ghost.position.z);
+            const isTatyaCatch = catchingGhost.activeVillain === 'tatya';
+            killingGhostRef.current = catchingGhost;
+            killElapsedRef.current = 0;
+
+            player.camera.getWorldDirection(killCamForwardRef.current);
+            catchingGhost.startKillAnimation(player.camera.position, killCamForwardRef.current);
+
+            // Illuminate villain face & snapping jaw clearly even in Pitch-Black / dead-battery rooms
+            player.flashlight.visible = true;
+            player.flashlight.intensity = 7.8;
+            player.flashlightBulb.visible = true;
+            player.flashlightBulb.intensity = 2.4;
+
+            soundManager.playKillBiteStrike(isTatyaCatch);
+            soundManager.playTatyaCurseStrike();
+            if (!isTatyaCatch) {
+              soundManager.playPuppetScreech();
             }
+            gameState.showSubtitle(
+              isTatyaCatch
+                ? 'TATYA VINCHOO STABBED & BIT YOU! "OM PHAT SWAHA!"'
+                : 'THE KALAPUR GHOST MAULED & BIT YOU! "NO ONE ESCAPES!"',
+              4000
+            );
             gameState.screenGlitchIntensity = 1.0;
+            callbacksRef.current.onCatchPlayer(isTatyaCatch ? 'tatya' : 'ghost');
 
             if (catchTimeoutRef.current !== null) {
               clearTimeout(catchTimeoutRef.current);
@@ -996,12 +1037,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             catchTimeoutRef.current = window.setTimeout(() => {
               catchTimeoutRef.current = null;
               isJumpscaringRef.current = false;
+              killingGhostRef.current = null;
               gameState.screenGlitchIntensity = 0;
 
               if (modeRef.current !== 'playing') return;
 
+              player.camera.fov = 74;
+              player.camera.updateProjectionMatrix();
+              player.flashlight.visible = gameState.flashlightOn && gameState.flashlightBattery > 0;
+              player.flashlightBulb.visible = player.flashlight.visible;
+
               const isAlive = gameState.advanceDay();
-              callbacksRef.current.onCatchPlayer();
 
               if (!isAlive) {
                 soundManager.stopTatyaTrack();
@@ -1011,13 +1057,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 // Respawn next day cleanly in the exact same starting Grand Foyer spot
                 player.setPosition([0, 1.6, 12], 0);
                 ghost.resetToStart();
-                partnerDoll.resetToStart();
+                secondaryGhost.resetToStart();
                 soundManager.setMusicMood('explore');
               }
-            }, 2200);
+            }, 1950);
           };
 
-          // Update Ghost AI with floor-bucketed spatial colliders
+          // Update Dual Villains AI with floor-bucketed spatial colliders & cross-alerting
           const ghostFloorColliders = getFloorColliders(
             activeHouse.colliderBuckets,
             ghost.position.y,
@@ -1032,18 +1078,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             player.isMoving,
             gameState.flashlightOn,
             ghostFloorColliders,
-            () => triggerCatch(false),
-            activeHouse.interactives
+            () => triggerCatch(ghost),
+            activeHouse.interactives,
+            secondaryGhost.position,
+            (pos) => secondaryGhost.investigatePosition(pos),
+            false
           );
 
-          // Update Porcelain Doll Side Partner AI with floor-bucketed spatial colliders
           if (!isJumpscaringRef.current) {
             const partnerFloorColliders = getFloorColliders(
               activeHouse.colliderBuckets,
-              partnerDoll.position.y,
+              secondaryGhost.position.y,
               activeHouse.colliders
             );
-            partnerDoll.update(
+            secondaryGhost.update(
               delta,
               player.position,
               gameState.isHiding !== null,
@@ -1052,38 +1100,76 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               player.isMoving,
               gameState.flashlightOn,
               partnerFloorColliders,
-              () => triggerCatch(true),
-              ghost,
-              activeHouse.interactives
+              () => triggerCatch(secondaryGhost),
+              activeHouse.interactives,
+              ghost.position,
+              (pos) => ghost.investigatePosition(pos),
+              false
             );
           }
 
-          // Reconcile combined threat & proximity alerts across both Tatya and Porcelain Doll partner
+          // Reconcile combined threat & proximity alerts across both Tatya Vinchu & The Kalapur Ghost
+          gameState.villainStunTimer = Math.max(ghost.stunTimer, secondaryGhost.stunTimer);
           const mainDist = ghost.position.distanceTo(player.position);
-          const partnerDist = partnerDoll.position.distanceTo(player.position);
+          const partnerDist = secondaryGhost.position.distanceTo(player.position);
           const minVillainDist = Math.min(mainDist, partnerDist);
           gameState.ghostDistance = minVillainDist;
 
-          if (ghost.state === 'chase' || partnerDoll.state === 'chase') {
+          const eitherChasing = ghost.state === 'chase' || secondaryGhost.state === 'chase';
+          const eitherInvestigating = ghost.state === 'investigate' || secondaryGhost.state === 'investigate';
+          const eitherSearching = ghost.state === 'search' || secondaryGhost.state === 'search';
+
+          if (eitherChasing) {
             gameState.ghostState = 'chase';
             gameState.ghostAlertLevel = 1.0;
             soundManager.setMusicMood('chase');
             soundManager.setHeartbeatRate(135, true);
-            gameState.screenGlitchIntensity = Math.min(
-              1.0,
-              Math.max(gameState.screenGlitchIntensity, (1 - minVillainDist / 16) * 1.2)
-            );
+            gameState.screenGlitchIntensity = Math.min(1.0, (1 - minVillainDist / 16) * 1.2);
           } else if (minVillainDist < 12) {
+            gameState.ghostState = eitherInvestigating ? 'investigate' : eitherSearching ? 'search' : 'patrol';
+            gameState.ghostAlertLevel = Math.max(0, (1 - minVillainDist / 12) * 0.75);
             soundManager.setMusicMood('tense');
             soundManager.setHeartbeatRate(95, true);
-            gameState.screenGlitchIntensity = Math.max(
-              gameState.screenGlitchIntensity,
-              Math.max(0, (1 - minVillainDist / 12) * 0.5)
-            );
+            gameState.screenGlitchIntensity = Math.max(0, (1 - minVillainDist / 12) * 0.5);
+          } else {
+            gameState.ghostState = eitherInvestigating ? 'investigate' : eitherSearching ? 'search' : 'patrol';
+            gameState.ghostAlertLevel = Math.max(0, gameState.ghostAlertLevel - delta * 0.3);
+            soundManager.setHeartbeatRate(70, false);
+            gameState.screenGlitchIntensity = 0;
+            if (gameState.ghostState === 'patrol') {
+              soundManager.setMusicMood('explore');
+            }
           }
+
+          const tatyaEntity = ghost.activeVillain === 'tatya' ? ghost : secondaryGhost;
+          const tatyaDist = tatyaEntity.position.distanceTo(player.position);
+          if (tatyaEntity.state === 'chase' || tatyaDist < 12) {
+            soundManager.playTatyaVoiceChant(tatyaDist / 14);
+          }
+        } else if (isJumpscaringRef.current && killingGhostRef.current) {
+          // Active per-frame 3D Kill, Slash & Jaw Bite Lunge Animation!
+          killElapsedRef.current += delta;
+          const p = Math.min(1, killElapsedRef.current / 1.95);
+          const killer = killingGhostRef.current;
+          killer.updateKillAnimation(p, player.camera.position, killCamForwardRef.current);
+
+          const isTatyaKiller = killer.activeVillain === 'tatya';
+          const headY = killer.position.y + (isTatyaKiller ? 1.80 : 2.48);
+          killLookTargetRef.current.set(killer.position.x, headY, killer.position.z);
+          player.camera.lookAt(killLookTargetRef.current);
+
+          // Violent bite trauma roll & FOV zoom punch synchronized to bite impacts
+          const bitePulse1 = Math.max(0, Math.sin(THREE.MathUtils.clamp((p - 0.18) / 0.22, 0, 1) * Math.PI));
+          const bitePulse2 = Math.max(0, Math.sin(THREE.MathUtils.clamp((p - 0.54) / 0.26, 0, 1) * Math.PI));
+          const trauma = 0.04 + Math.max(bitePulse1, bitePulse2) * 0.14;
+          player.camera.rotation.z += Math.sin(p * 68) * trauma;
+          player.camera.rotation.x += Math.cos(p * 54) * trauma * 0.45;
+          player.camera.fov = THREE.MathUtils.lerp(74, 50, Math.min(1, p * 1.45)) - bitePulse2 * 6;
+          player.camera.updateProjectionMatrix();
         }
 
         ghost.updateVillainModel();
+        secondaryGhost.updateVillainModel();
         renderer.render(scene, camera);
       } else if (currentMode === 'ending') {
         menuCamAngle += delta * 0.05;

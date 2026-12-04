@@ -19,11 +19,13 @@ import {
   Info,
   Gamepad2,
   Star,
+  Heart,
 } from 'lucide-react';
 import { TrailerPlayer } from './TrailerPlayer';
 import { SavedPlayerRating } from './RateUsModal';
 import { AdSenseBanner } from './AdSenseBanner';
 import { MonetizationConfig } from '../services/monetizationService';
+import { SiteStatsRecord } from '../services/analyticsService';
 import { GAME_VERSION, GAME_RELEASE_DATE, RELEASE_CHANGELOG } from '../game/version';
 import officialLogoImg from '../assets/images/kalapur_official_logo_1793628694332.jpg';
 
@@ -70,7 +72,7 @@ const GALLERY_ITEMS: ScreenshotItem[] = [
     id: 'action',
     category: 'Escape Action',
     title: 'Subterranean River Crypt',
-    caption: 'Unlock one of three escape routes: Grand Door Frame, Red Mumbai Bus, or Underground River Boat.',
+    caption: 'Unlock one of four escape routes: Courtyard Gate, Walk-In Mumbai Bus, Underground Boat, or Alien UFO Beam.',
     src: `${BASE_URL}screenshots/action-escape.jpg`,
   },
 ];
@@ -92,6 +94,9 @@ interface LandingPageProps {
   onApplyUpdate: () => void;
   onRateClick: () => void;
   savedRating: SavedPlayerRating | null;
+  liked: boolean;
+  onToggleLike: () => void;
+  siteStats: SiteStatsRecord;
   onOpenOwnerDashboard: () => void;
   monetizationConfig: MonetizationConfig;
 }
@@ -113,6 +118,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onApplyUpdate,
   onRateClick,
   savedRating,
+  liked,
+  onToggleLike,
+  siteStats,
   onOpenOwnerDashboard,
   monetizationConfig,
 }) => {
@@ -304,6 +312,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span>{isOnline ? 'HTTPS Live' : 'Offline Cached'}</span>
                 <span className="text-stone-700">/</span>
                 <span>Zero APK Required</span>
+                {(siteStats.totalLikes > 0 || siteStats.totalGamesStarted > 0) && (
+                  <>
+                    <span className="text-stone-700">/</span>
+                    <span className="text-red-300">
+                      {siteStats.totalLikes} Likes • {siteStats.totalGamesStarted} Runs • {siteStats.totalEscapes} Escapes
+                    </span>
+                  </>
+                )}
               </div>
 
               {/* Primary Giant Animated Install CTA + Play Flagship Game */}
@@ -382,6 +398,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        onClick={onToggleLike}
+                        className={`px-3 py-1.5 rounded-lg border font-medium whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          liked
+                            ? 'bg-rose-950/70 border-rose-500/70 text-rose-200 hover:bg-rose-900/70'
+                            : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-200'
+                        }`}
+                        title={liked ? 'Unlike The Curse of Kalapur' : 'Like The Curse of Kalapur'}
+                      >
+                        <Heart
+                          className={`w-3.5 h-3.5 ${
+                            liked ? 'fill-rose-500 text-rose-500' : 'text-rose-400'
+                          }`}
+                        />
+                        <span>
+                          {liked ? 'Liked' : 'Like'}
+                          {siteStats.totalLikes > 0 ? ` (${siteStats.totalLikes})` : ''}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={onRateClick}
                         className="px-3 py-1.5 rounded-lg bg-amber-950/50 hover:bg-amber-900/60 border border-amber-600/50 text-amber-200 font-medium whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
@@ -440,7 +476,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     The Curse of Kalapur
                   </h3>
                   <p className="text-sm text-stone-300 leading-relaxed">
-                    You are locked inside the ancient four-floor Kalapur Haveli after dusk. Search desk drawers for keys, keep your flashlight powered, choose between <strong className="text-white">Tatya Vinchu</strong> or the <strong className="text-white">Kalapur Ghost</strong> as your pursuer, rest safely inside the Sacred Puja Shrine, and unlock one of three escape routes.
+                    You are locked inside the ancient four-floor Kalapur Haveli after dusk. Search drawers, washrooms, and the underground crypt for escape parts, outsmart both <strong className="text-white">Tatya Vinchu</strong> and the <strong className="text-white">Kalapur Ghost</strong> hunting every floor, rest safely inside the Sacred Puja Shrine, and unlock one of four escape routes.
                   </p>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-2 text-xs text-stone-400 border-t border-stone-800/80">
                     <div><strong className="text-stone-200">Platform:</strong> Android, iOS, PC</div>
@@ -515,7 +551,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h2>
             </div>
             <p className="text-sm text-stone-400 max-w-md">
-              Preview the darkened mansion corridors, cursed doll encounters, sacred Puja Shrine protection, and subterranean boat escape.
+              Preview the darkened mansion corridors, Tatya Vinchu &amp; Kalapur Ghost encounters, sacred Puja Shrine protection, and 4 escape routes.
             </p>
           </div>
 
@@ -610,17 +646,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="lg:col-span-7 grid sm:grid-cols-2 gap-5">
               <div className="rounded-xl border border-stone-800/90 bg-stone-950/70 p-6 space-y-2.5">
                 <span className="text-xs font-mono text-red-400 font-bold">01</span>
-                <h3 className="text-lg font-serif font-bold text-white">Three Escape Endings</h3>
+                <h3 className="text-lg font-serif font-bold text-white">Four Escape Endings</h3>
                 <p className="text-sm text-stone-400 leading-relaxed">
-                  Restore the Ancestor Photo Frame at the Main Foyer Door, repair and fuel the Red Mumbai Bus in the East Garage, or cut chains to escape by boat through the Subterranean River Gate.
+                  Unchain the Front Iron Gate, step inside and drive the Red Mumbai Bus using its hidden Steering Wheel, Parking Button &amp; Crypt Key, sail the Underground River Boat, or beam aboard the Courtyard Alien UFO.
                 </p>
               </div>
 
               <div className="rounded-xl border border-stone-800/90 bg-stone-950/70 p-6 space-y-2.5">
                 <span className="text-xs font-mono text-red-400 font-bold">02</span>
-                <h3 className="text-lg font-serif font-bold text-white">Tatya Vinchu &amp; Ghost AI</h3>
+                <h3 className="text-lg font-serif font-bold text-white">Dual Antagonist AI</h3>
                 <p className="text-sm text-stone-400 leading-relaxed">
-                  Choose your antagonist before playing. Both roam freely across rooms and staircases, reacting to sprint noise while blocked from entering the glowing Puja Mantra Shrine.
+                  Both Tatya Vinchu and the Kalapur Ghost patrol freely across every room and staircase, reacting to footsteps while blocked from entering the glowing Puja Mantra Shrine.
                 </p>
               </div>
 
@@ -841,6 +877,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <a href="#gallery" className="hover:text-white">Gallery</a>
             <a href="#updates" className="hover:text-white">Updates</a>
             <a href={`${BASE_URL}privacy-policy.html`} className="hover:text-white">Privacy Policy</a>
+            <button
+              type="button"
+              onClick={onToggleLike}
+              className={`inline-flex items-center gap-1 font-medium cursor-pointer ${
+                liked ? 'text-rose-400 hover:text-rose-300' : 'text-stone-300 hover:text-rose-300'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-500 text-rose-500' : 'text-rose-400'}`} />
+              <span>{liked ? `Liked (${siteStats.totalLikes})` : `Like (${siteStats.totalLikes})`}</span>
+            </button>
             <button
               type="button"
               onClick={onRateClick}

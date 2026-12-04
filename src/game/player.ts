@@ -60,6 +60,9 @@ export class PlayerController {
   private tmpScreenCenter = new THREE.Vector2(0, 0);
   private tmpToObj = new THREE.Vector3();
   private tmpLookDir = new THREE.Vector3();
+  private smoothedFeetY = 0;
+  private lastColliders: THREE.Box3[] = [];
+  private lastInteractives: InteractiveObject[] = [];
 
   // Bound handlers for clean disposal
   private onKeyDownHandler!: (e: KeyboardEvent) => void;
@@ -137,6 +140,119 @@ export class PlayerController {
     };
   }
 
+  private canStandUp(colliders: THREE.Box3[], interactives: InteractiveObject[]): boolean {
+    const r = 0.24;
+    const minY = this.feetY + 0.96;
+    const maxY = this.feetY + 1.72;
+    for (const box of colliders) {
+      if (box.max.y <= minY || box.min.y >= maxY) continue;
+      if (
+        this.position.x + r > box.min.x &&
+        this.position.x - r < box.max.x &&
+        this.position.z + r > box.min.z &&
+        this.position.z - r < box.max.z
+      ) {
+        return false;
+      }
+    }
+    for (const item of interactives) {
+      if ((item.type === 'door' || item.type === 'secret_bookcase') && !item.isOpen && item.colliderBox) {
+        const box = item.colliderBox;
+        if (box.max.y <= minY || box.min.y >= maxY) continue;
+        if (
+          this.position.x + r > box.min.x &&
+          this.position.x - r < box.max.x &&
+          this.position.z + r > box.min.z &&
+          this.position.z - r < box.max.z
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private resolveHorizontalCircleCollisions(
+    x: number,
+    z: number,
+    radius: number,
+    kneeY: number,
+    headY: number,
+    colliders: THREE.Box3[],
+    interactives: InteractiveObject[]
+  ): [number, number] {
+    let px = x;
+    let pz = z;
+    const rSq = radius * radius;
+
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < colliders.length; i++) {
+        const box = colliders[i];
+        if (box.max.y <= kneeY || box.min.y >= headY) continue;
+        const cx = Math.max(box.min.x, Math.min(px, box.max.x));
+        const cz = Math.max(box.min.z, Math.min(pz, box.max.z));
+        const dx = px - cx;
+        const dz = pz - cz;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < rSq) {
+          if (dSq > 1e-8) {
+            const d = Math.sqrt(dSq);
+            const push = radius - d;
+            px += (dx / d) * push;
+            pz += (dz / d) * push;
+          } else {
+            const left = Math.abs(px - box.min.x);
+            const right = Math.abs(box.max.x - px);
+            const front = Math.abs(pz - box.min.z);
+            const back = Math.abs(box.max.z - pz);
+            const minPen = Math.min(left, right, front, back);
+            if (minPen === left) px = box.min.x - radius;
+            else if (minPen === right) px = box.max.x + radius;
+            else if (minPen === front) pz = box.min.z - radius;
+            else pz = box.max.z + radius;
+          }
+        }
+      }
+
+      for (let i = 0; i < interactives.length; i++) {
+        const item = interactives[i];
+        if (
+          (item.type === 'door' || item.type === 'secret_bookcase') &&
+          !item.isOpen &&
+          item.colliderBox
+        ) {
+          const box = item.colliderBox;
+          if (box.max.y <= kneeY || box.min.y >= headY) continue;
+          const cx = Math.max(box.min.x, Math.min(px, box.max.x));
+          const cz = Math.max(box.min.z, Math.min(pz, box.max.z));
+          const dx = px - cx;
+          const dz = pz - cz;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < rSq) {
+            if (dSq > 1e-8) {
+              const d = Math.sqrt(dSq);
+              const push = radius - d;
+              px += (dx / d) * push;
+              pz += (dz / d) * push;
+            } else {
+              const left = Math.abs(px - box.min.x);
+              const right = Math.abs(box.max.x - px);
+              const front = Math.abs(pz - box.min.z);
+              const back = Math.abs(box.max.z - pz);
+              const minPen = Math.min(left, right, front, back);
+              if (minPen === left) px = box.min.x - radius;
+              else if (minPen === right) px = box.max.x + radius;
+              else if (minPen === front) pz = box.min.z - radius;
+              else pz = box.max.z + radius;
+            }
+          }
+        }
+      }
+    }
+
+    return [px, pz];
+  }
+
   public jump() {
     if (
       gameState.isHiding !== null ||
@@ -148,6 +264,10 @@ export class PlayerController {
       return;
     }
     if (gameState.isCrouching) {
+      if (!this.canStandUp(this.lastColliders, this.lastInteractives)) {
+        gameState.showSubtitle('Not enough overhead clearance to stand here.');
+        return;
+      }
       gameState.isCrouching = false;
       gameState.notify();
     }
@@ -241,6 +361,10 @@ export class PlayerController {
         gameState.notify();
       }
       if (e.code === 'KeyC') {
+        if (gameState.isCrouching && !this.canStandUp(this.lastColliders, this.lastInteractives)) {
+          gameState.showSubtitle('Low ceiling — move to an open spot before standing.');
+          return;
+        }
         gameState.isCrouching = !gameState.isCrouching;
         gameState.notify();
       }
@@ -436,75 +560,64 @@ export class PlayerController {
       this.tmpMoveVec.applyAxisAngle(this.tmpUpVec, this.yaw);
     }
 
-    // Granny Ch 3 Crisp Grounded Movement: instant stop on release, snappy accel on press (zero sliding!)
+    this.lastColliders = colliders;
+    this.lastInteractives = interactives;
+
+    if (!gameState.isCrouching && !this.canStandUp(colliders, interactives)) {
+      gameState.isCrouching = true;
+    }
+
+    // Smooth Velocity Response (high ground control, subtle momentum carry while airborne)
     const targetVelX = this.tmpMoveVec.x * targetSpeed * speedFactor;
     const targetVelZ = this.tmpMoveVec.z * targetSpeed * speedFactor;
+    const accelRate = this.isGrounded ? 28 : 11;
+    const decelRate = this.isGrounded ? 52 : 6;
     if (isMoving) {
-      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetVelX, 26, delta);
-      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, targetVelZ, 26, delta);
+      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetVelX, accelRate, delta);
+      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, targetVelZ, accelRate, delta);
     } else {
-      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, 0, 55, delta);
-      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, 0, 55, delta);
-      if (Math.abs(this.velocity.x) < 0.05) this.velocity.x = 0;
-      if (Math.abs(this.velocity.z) < 0.05) this.velocity.z = 0;
+      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, 0, decelRate, delta);
+      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, 0, decelRate, delta);
+      if (Math.abs(this.velocity.x) < 0.04) this.velocity.x = 0;
+      if (Math.abs(this.velocity.z) < 0.04) this.velocity.z = 0;
     }
 
-    // 6. Proposed new position with elevation-aware wall & closed-door collision + sliding
-    const nextX = this.position.x + this.velocity.x * delta;
-    const nextZ = this.position.z + this.velocity.z * delta;
+    // 6. Sub-stepped Circle-vs-AABB Wall & Doorway Sliding Physics (zero corner snagging)
+    const dispX = this.velocity.x * delta;
+    const dispZ = this.velocity.z * delta;
+    const totalDisp = Math.hypot(dispX, dispZ);
+    const subSteps = totalDisp > 0.14 ? 2 : 1;
+    const playerRadius = 0.27;
+    const playerKneeY = this.feetY + 0.36;
+    const playerHeadY = this.feetY + (gameState.isCrouching ? 0.94 : 1.68);
 
-    // Player bounding radius = 0.28m (Smooth sliding through doorways and corners)
-    const playerRadius = 0.28;
-    const playerKneeY = this.feetY + 0.32;
-    const playerHeadY = this.feetY + (gameState.isCrouching ? 0.95 : 1.7);
-
-    this.tmpBoxMin.set(nextX - playerRadius, playerKneeY, this.position.z - playerRadius);
-    this.tmpBoxMax.set(nextX + playerRadius, playerHeadY, this.position.z + playerRadius);
-    this.tmpBoxX.set(this.tmpBoxMin, this.tmpBoxMax);
-
-    this.tmpBoxMin.set(this.position.x - playerRadius, playerKneeY, nextZ - playerRadius);
-    this.tmpBoxMax.set(this.position.x + playerRadius, playerHeadY, nextZ + playerRadius);
-    this.tmpBoxZ.set(this.tmpBoxMin, this.tmpBoxMax);
-
-    let collideX = false;
-    let collideZ = false;
-
-    for (const box of colliders) {
-      if (box.max.y <= playerKneeY || box.min.y >= playerHeadY) {
-        continue;
-      }
-      if (box.intersectsBox(this.tmpBoxX)) collideX = true;
-      if (box.intersectsBox(this.tmpBoxZ)) collideZ = true;
+    let px = this.position.x;
+    let pz = this.position.z;
+    for (let s = 0; s < subSteps; s++) {
+      px += dispX / subSteps;
+      pz += dispZ / subSteps;
+      [px, pz] = this.resolveHorizontalCircleCollisions(
+        px,
+        pz,
+        playerRadius,
+        playerKneeY,
+        playerHeadY,
+        colliders,
+        interactives
+      );
     }
-
-    // Closed doors & closed secret revolving bookcase block movement until opened
-    for (const item of interactives) {
-      if (
-        (item.type === 'door' || item.type === 'secret_bookcase') &&
-        !item.isOpen &&
-        item.colliderBox
-      ) {
-        const box = item.colliderBox;
-        if (box.max.y <= playerKneeY || box.min.y >= playerHeadY) {
-          continue;
-        }
-        if (box.intersectsBox(this.tmpBoxX)) collideX = true;
-        if (box.intersectsBox(this.tmpBoxZ)) collideZ = true;
-      }
-    }
-
-    if (!collideX) this.position.x = nextX;
-    if (!collideZ) this.position.z = nextZ;
+    this.position.x = px;
+    this.position.z = pz;
 
     // 7. Vertical Jump Gravity, Surface-Top Landing & Multi-Level Floor Elevation
     let supportY = getMansionFloorHeight(this.position.x, this.position.z, this.feetY);
     for (const box of colliders) {
       if (
-        box.min.x <= this.position.x + 0.24 &&
-        box.max.x >= this.position.x - 0.24 &&
-        box.min.z <= this.position.z + 0.24 &&
-        box.max.z >= this.position.z - 0.24 &&
-        box.max.y <= this.feetY + 0.24 &&
+        box.min.x <= this.position.x + 0.23 &&
+        box.max.x >= this.position.x - 0.23 &&
+        box.min.z <= this.position.z + 0.23 &&
+        box.max.z >= this.position.z - 0.23 &&
+        box.max.y <= this.feetY + 0.28 &&
         box.max.y >= supportY &&
         box.max.y - supportY <= 1.55
       ) {
@@ -512,13 +625,33 @@ export class PlayerController {
       }
     }
 
-    this.verticalVelocity -= 18.5 * delta;
-    this.feetY += this.verticalVelocity * delta;
+    if (this.isGrounded && supportY > this.feetY && supportY - this.feetY <= 0.44) {
+      this.feetY = supportY;
+      this.verticalVelocity = 0;
+    } else {
+      this.verticalVelocity -= 18.5 * delta;
+      this.feetY += this.verticalVelocity * delta;
+    }
 
     // Clamp head clearance inside low Underground Crypt chamber (ceiling at -0.25)
     if (this.feetY < -0.45 && this.feetY > -1.98 && this.position.z < -6.8) {
       this.feetY = -1.98;
       if (this.verticalVelocity > 0) this.verticalVelocity = 0;
+    }
+    // Clamp headroom inside Red Mumbai BEST Bus roof (roof ceiling at Y = 2.78)
+    if (
+      this.position.x >= 16.85 &&
+      this.position.x <= 19.15 &&
+      this.position.z >= 20.4 &&
+      this.position.z <= 27.5 &&
+      this.feetY >= 0.4 &&
+      this.feetY < 2.2
+    ) {
+      const maxBusFeetY = gameState.isCrouching ? 1.72 : 1.05;
+      if (this.feetY > maxBusFeetY) {
+        this.feetY = maxBusFeetY;
+        if (this.verticalVelocity > 0) this.verticalVelocity = 0;
+      }
     }
 
     if (this.feetY <= supportY) {
@@ -538,9 +671,16 @@ export class PlayerController {
       this.isGrounded = false;
     }
 
+    // Smooth micro-step vertical camera tracking for stairs & bus boarding steps
+    if (this.isGrounded && Math.abs(this.feetY - this.smoothedFeetY) <= 0.45) {
+      this.smoothedFeetY = THREE.MathUtils.damp(this.smoothedFeetY, this.feetY, 26, delta);
+    } else {
+      this.smoothedFeetY = this.feetY;
+    }
+
     const targetEyeOffset = gameState.isCrouching ? 0.9 : 1.6;
     this.currentEyeHeight = THREE.MathUtils.damp(this.currentEyeHeight, targetEyeOffset, 22, delta);
-    this.position.y = this.feetY + this.currentEyeHeight;
+    this.position.y = this.smoothedFeetY + this.currentEyeHeight;
 
     // Sync live checkpoint coordinates
     gameState.checkpointPos[0] = this.position.x;
@@ -779,8 +919,16 @@ export class PlayerController {
         item.isOpen = !item.isOpen;
         soundManager.playDoorSound(item.isOpen);
         item.mesh.userData.targetRotY = item.isOpen ? Math.PI / 2 : 0;
-        item.prompt = item.isOpen ? `Close ${item.name}` : `Open ${item.name}`;
-        gameState.showSubtitle(item.isOpen ? `Opened ${item.name}` : `Closed ${item.name}`);
+        item.prompt = item.isOpen ? `Close ${item.name} [E]` : `Open ${item.name} [E]`;
+        if (item.doorId === 'busDoor') {
+          gameState.showSubtitle(
+            item.isOpen
+              ? 'Opened the Red Mumbai Bus door! Step up the steps into the driver cab.'
+              : 'Closed the Mumbai Bus door.'
+          );
+        } else {
+          gameState.showSubtitle(item.isOpen ? `Opened ${item.name}` : `Closed ${item.name}`);
+        }
         break;
       }
 
@@ -873,24 +1021,24 @@ export class PlayerController {
         break;
       }
 
-      case 'fuel_can': {
-        gameState.hasFuelCan = true;
+      case 'bus_steering': {
+        gameState.hasBusSteering = true;
         item.collected = true;
         item.action?.();
         soundManager.playItemPickup();
-        gameState.setObjective('Pour Diesel/Fuel into the Red Mumbai Bus inside the East Courtyard Garage!');
-        gameState.showSubtitle('Acquired Fuel Jerrycan! Head to the East Garage via Courtyard or Puja side door.');
+        gameState.setObjective('Step inside the Red Mumbai Bus in East Garage to mount the Steering Wheel!');
+        gameState.showSubtitle('Acquired Bus Steering Wheel from Upper Washroom! Mount it inside the Red Mumbai Bus cab.');
         gameState.notify();
         break;
       }
 
-      case 'car_battery': {
-        gameState.hasCarBattery = true;
+      case 'bus_parking_btn': {
+        gameState.hasBusParkingButton = true;
         item.collected = true;
         item.action?.();
         soundManager.playItemPickup();
-        gameState.setObjective('Install the 12V Battery inside the Red Mumbai Bus in the East Garage!');
-        gameState.showSubtitle('Acquired 12V Bus Battery! Install it in the Red Mumbai Bus.');
+        gameState.setObjective('Install & release the Bus Parking Button inside the Red Mumbai Bus cab!');
+        gameState.showSubtitle('Acquired Bus Parking Button from Ground Washroom! Fit it onto the Mumbai Bus dashboard.');
         gameState.notify();
         break;
       }
@@ -900,8 +1048,8 @@ export class PlayerController {
         item.collected = true;
         item.action?.();
         soundManager.playItemPickup();
-        gameState.setObjective('Start the fueled & powered Red Mumbai Bus in the East Garage to drive out!');
-        gameState.showSubtitle('Acquired Bus Ignition Key! Now start the Red Mumbai Bus in the East Garage!');
+        gameState.setObjective('Climb into the Red Mumbai Bus cab with Steering, Parking Button & Key to drive out!');
+        gameState.showSubtitle('Acquired Bus Ignition Key from the Underground Vault! Bring it to the Red Mumbai Bus cab!');
         gameState.notify();
         break;
       }
@@ -1068,36 +1216,47 @@ export class PlayerController {
       }
 
       case 'escape_car': {
-        if (!gameState.carFueled) {
-          if (gameState.hasFuelCan) {
-            gameState.carFueled = true;
+        const insideBus =
+          this.position.x >= 16.82 &&
+          this.position.x <= 19.15 &&
+          this.position.z >= 20.4 &&
+          this.position.z <= 27.55;
+        if (!insideBus) {
+          gameState.showSubtitle('Open the Mumbai Bus side door and walk inside to reach the driver cab!');
+          soundManager.playCreepyThud(0.35);
+          return;
+        }
+
+        if (!gameState.busSteeringInstalled) {
+          if (gameState.hasBusSteering) {
+            gameState.busSteeringInstalled = true;
             soundManager.playValveTurnSound();
-            gameState.showSubtitle('GLUG... Fuel poured into the Red Mumbai Bus! Now wire the 12V Battery & turn Ignition Key.');
-            gameState.setObjective('Red Mumbai Bus fueled! Install 12V Battery and turn Ignition Key in East Garage.');
+            gameState.showSubtitle('CLUNK! Bus Steering Wheel bolted onto the column! Now release the Parking Button.');
+            gameState.setObjective('Steering installed! Install & press the Bus Parking Button, then turn Ignition Key.');
             gameState.notify();
           } else {
-            gameState.showSubtitle('The Red Mumbai Bus fuel tank is bone dry! Find the Fuel Jerrycan hidden inside the haveli drawers.');
+            gameState.showSubtitle('The steering column is bare! Find the Bus Steering Wheel visible inside a Washroom.');
             soundManager.playCreepyThud(0.4);
           }
           return;
         }
 
-        if (!gameState.carBatteryInstalled) {
-          if (gameState.hasCarBattery) {
-            gameState.carBatteryInstalled = true;
+        if (!gameState.busParkingReleased) {
+          if (gameState.hasBusParkingButton) {
+            gameState.busParkingReleased = true;
             soundManager.playBreakerRestore();
-            gameState.showSubtitle('SNAP! 12V Battery wired — twin Mumbai Bus headlights blaze through the garage mist! Turn the Ignition Key!');
-            gameState.setObjective('Bus headlights blazing! Use the Bus Ignition Key to smash out of Kalapur Garage!');
+            gameState.showSubtitle('HISSS! Parking Button engaged & released — Mumbai Bus headlights blaze through the mist!');
+            gameState.setObjective('Parking brake released! Turn the Bus Ignition Key (Underground Vault) to smash out!');
             gameState.notify();
           } else {
-            gameState.showSubtitle('No electrical spark! Find and install the 12V Bus Battery first.');
+            gameState.showSubtitle('Parking brake locked & button missing! Search the Bathrooms in plain sight.');
             soundManager.playCreepyThud(0.4);
           }
           return;
         }
 
         if (!gameState.hasCarKey) {
-          gameState.showSubtitle('Bus dashboard & destination board are glowing, but the Bus Ignition Key is missing! Search drawers!');
+          gameState.showSubtitle('Steering ready & parking brake off, but the Bus Ignition Key is missing! Check Underground!');
           soundManager.playCreepyThud(0.4);
           return;
         }
@@ -1108,7 +1267,7 @@ export class PlayerController {
         gameState.escapeTimeSeconds = Math.round((Date.now() - gameState.gameStartTime) / 1000);
         soundManager.playCarIgnitionRoar();
         setTimeout(() => soundManager.playVictoryCelebration(), 700);
-        gameState.showSubtitle('VROOOOM! The Red Mumbai BEST Bus smashes through the garage shutter into the storm! YOU ESCAPED!');
+        gameState.showSubtitle('VROOOOM! You steer the Red Mumbai BEST Bus right through the garage shutter! YOU ESCAPED!');
         window.dispatchEvent(new CustomEvent('kalapur:escaped'));
         gameState.notify();
         break;
@@ -1219,6 +1378,7 @@ export class PlayerController {
   public setPosition(pos: [number, number, number], rotY = 0) {
     this.position.set(pos[0], pos[1], pos[2]);
     this.feetY = Math.max(-3.0, pos[1] - 1.6);
+    this.smoothedFeetY = this.feetY;
     this.verticalVelocity = 0;
     this.isGrounded = true;
     this.currentEyeHeight = 1.6;

@@ -24,8 +24,8 @@ import {
   RotateCw,
   Map as MapIcon,
   MapPin,
-  Fuel,
-  BatteryCharging,
+  Disc,
+  Power,
   Car,
   Anchor,
   CircleDot,
@@ -37,6 +37,7 @@ import {
   Radio,
   CreditCard,
   Rocket,
+  HelpCircle,
 } from 'lucide-react';
 import officialLogoImg from '../assets/images/kalapur_official_logo_1793628694332.jpg';
 
@@ -80,6 +81,19 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
 
   // Blueprint Map Floor Tab ('attic' | 'upper' | 'ground' | 'crypt')
   const [mapFloor, setMapFloor] = useState<'attic' | 'upper' | 'ground' | 'crypt'>('ground');
+
+  // Beginner-friendly "What To Do" Quick Mission Brief (auto-shows on fresh Day 1 start, toggleable anytime via GUIDE / H)
+  const [showHowToPlay, setShowHowToPlay] = useState<boolean>(
+    () => gameState.currentDay === 1 && !gameState.framePlacedOnDoor
+  );
+
+  useEffect(() => {
+    if (!showHowToPlay) return;
+    const t = window.setTimeout(() => {
+      setShowHowToPlay(false);
+    }, 11000);
+    return () => window.clearTimeout(t);
+  }, [showHowToPlay]);
 
   const closeDiary = () => {
     gameState.activeDiaryNote = null;
@@ -277,6 +291,10 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
         const next = soundManager.toggleSong();
         gameState.showSubtitle(next ? "Horror Song: ON ('Count the Doors')" : "Horror Song: OFF", 2500);
       }
+      // 'H' toggles the What To Do Mission Guide
+      if (e.code === 'KeyH' && !e.repeat) {
+        setShowHowToPlay((v) => !v);
+      }
     };
 
     const handleWindowTouchMove = (e: TouchEvent) => {
@@ -398,6 +416,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
   const currentZone = getZoneName(px, py, pz);
   const currentFloorLabel =
     py < -0.8 ? 'CRYPT -1' : py >= 6.8 ? 'ATTIC +2' : py >= 2.25 ? 'UPPER +1' : 'GROUND 0';
+  const guidance = gameState.getLiveGuidance();
 
   return (
     <div className="absolute inset-0 pointer-events-none select-none z-30 overflow-hidden font-sans">
@@ -518,9 +537,26 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                 </span>
               )}
             </div>
-            <p className="text-[10px] sm:text-xs text-stone-200 font-serif font-medium leading-tight line-clamp-2">
-              {gameState.currentObjective}
+            <p className="text-[10px] sm:text-xs text-stone-100 font-serif font-medium leading-tight line-clamp-2">
+              {guidance.actionHint}
             </p>
+            <div className="mt-1 pt-1 border-t border-stone-800/80 flex items-center gap-2 text-[9px] font-mono text-stone-400 whitespace-nowrap overflow-hidden">
+              <span className={guidance.gateDone === 3 ? 'text-emerald-400 font-bold' : ''}>
+                Gate {guidance.gateDone}/3
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={guidance.busDone === 3 ? 'text-emerald-400 font-bold' : ''}>
+                Bus {guidance.busDone}/3
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={guidance.boatDone === 3 ? 'text-emerald-400 font-bold' : ''}>
+                Boat {guidance.boatDone}/3
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={guidance.ufoDone === 3 ? 'text-emerald-400 font-bold' : ''}>
+                UFO {guidance.ufoDone}/3
+              </span>
+            </div>
           </div>
         </div>
 
@@ -539,6 +575,20 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
 
         {/* Action Controls in Top Bar */}
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
+          {/* Quick How-To-Play Guide Button */}
+          <button
+            onClick={() => setShowHowToPlay((v) => !v)}
+            title="What To Do & Escape Guide (H)"
+            className={`px-2.5 py-1.5 rounded text-[10px] font-mono tracking-wider flex items-center gap-1 border transition cursor-pointer shadow-md whitespace-nowrap ${
+              showHowToPlay
+                ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
+                : 'bg-stone-950/92 hover:bg-stone-800 border-emerald-700/70 text-emerald-300'
+            }`}
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-bold">GUIDE</span>
+          </button>
+
           {/* Blueprint Map & 4 Escapes Guide */}
           <button
             onClick={toggleBlueprintMap}
@@ -1013,30 +1063,30 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
           {/* Red Mumbai Bus Escape */}
           <div
             className={`flex flex-col items-center justify-center w-12 h-14 rounded border shadow-lg ${
-              gameState.carFueled
+              gameState.busSteeringInstalled
                 ? 'bg-emerald-950/85 border-emerald-500 text-emerald-300'
-                : gameState.hasFuelCan
+                : gameState.hasBusSteering
                 ? 'bg-orange-950/85 border-orange-500 text-orange-300'
                 : 'bg-stone-950/75 border-stone-800 text-stone-600'
             }`}
-            title="Fuel Jerrycan (Red Mumbai Bus)"
+            title="Bus Steering Wheel (Upper Master Washroom -> Bus Cab)"
           >
-            <Fuel className="w-4 h-4 mb-0.5" />
-            <span className="text-[8px] font-mono font-bold">FUEL</span>
+            <Disc className="w-4 h-4 mb-0.5" />
+            <span className="text-[8px] font-mono font-bold">STEER</span>
           </div>
 
           <div
             className={`flex flex-col items-center justify-center w-12 h-14 rounded border shadow-lg ${
-              gameState.carBatteryInstalled
+              gameState.busParkingReleased
                 ? 'bg-emerald-950/85 border-emerald-500 text-emerald-300'
-                : gameState.hasCarBattery
+                : gameState.hasBusParkingButton
                 ? 'bg-lime-950/85 border-lime-500 text-lime-300'
                 : 'bg-stone-950/75 border-stone-800 text-stone-600'
             }`}
-            title="12V Bus Battery (Red Mumbai Bus)"
+            title="Bus Parking Button (Ground Washroom -> Bus Cab)"
           >
-            <BatteryCharging className="w-4 h-4 mb-0.5" />
-            <span className="text-[8px] font-mono font-bold">12V</span>
+            <Power className="w-4 h-4 mb-0.5" />
+            <span className="text-[8px] font-mono font-bold">PARKG</span>
           </div>
 
           <div
@@ -1204,14 +1254,14 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
               GATE KEY
             </span>
           )}
-          {gameState.hasFuelCan && (
+          {gameState.hasBusSteering && (
             <span className="px-1.5 py-0.5 rounded border bg-orange-950/90 border-orange-500 text-orange-200 text-[8px] font-mono">
-              FUEL
+              STEERING
             </span>
           )}
-          {gameState.hasCarBattery && (
+          {gameState.hasBusParkingButton && (
             <span className="px-1.5 py-0.5 rounded border bg-lime-950/90 border-lime-500 text-lime-200 text-[8px] font-mono">
-              12V BAT
+              PRK BTN
             </span>
           )}
           {gameState.hasCarKey && (
@@ -1263,7 +1313,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
           className={`absolute ${
             touchEnabled ? 'bottom-4 sm:bottom-6 max-w-[260px] sm:max-w-md px-4 py-2' : 'bottom-24 md:bottom-20 max-w-2xl px-6 py-3'
           } left-1/2 -translate-x-1/2 text-center rounded text-xs md:text-sm tracking-wide font-sans shadow-2xl transition-all ${
-            gameState.subtitleText.includes('TATYA') || gameState.subtitleText.includes('PORCELAIN DOLL')
+            gameState.subtitleText.includes('TATYA') || gameState.subtitleText.includes('KALAPUR GHOST')
               ? 'bg-red-950/95 border-2 border-red-600 text-red-100 font-bold shadow-[0_0_30px_rgba(220,38,38,0.7)]'
               : gameState.subtitleText.includes('UFO') || gameState.subtitleText.includes('ALIEN')
               ? 'bg-cyan-950/95 border-2 border-cyan-500 text-cyan-100 font-bold shadow-[0_0_30px_rgba(34,211,238,0.5)]'
@@ -1271,6 +1321,84 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
           }`}
         >
           {gameState.subtitleText}
+        </div>
+      )}
+
+      {/* 9A. WHAT TO DO (QUICK 3-STEP MISSION BRIEF) */}
+      {showHowToPlay && !gameState.showBlueprintMap && !gameState.activeDiaryNote && (
+        <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-lg bg-stone-950/96 border-2 border-amber-500/80 rounded-lg p-4 sm:p-5 shadow-[0_0_45px_rgba(0,0,0,0.9)] pointer-events-auto text-stone-100">
+          <div className="flex items-start justify-between gap-3 border-b border-stone-800 pb-2.5 mb-3">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-amber-400 block">
+                Kalapur Haveli Survival Brief · Press [H] Anytime
+              </span>
+              <h3 className="text-base sm:text-lg font-bold text-white font-serif tracking-wide">
+                How To Escape Alive (3 Simple Steps)
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHowToPlay(false)}
+              className="p-1 rounded bg-stone-900 hover:bg-stone-800 text-stone-300 cursor-pointer shrink-0"
+              aria-label="Close Guide"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <ol className="space-y-2.5 text-xs sm:text-[13px] text-stone-200 leading-snug">
+            <li className="flex gap-2.5">
+              <span className="w-5 h-5 rounded-full bg-amber-600 text-black font-mono font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                1
+              </span>
+              <div>
+                <strong className="text-amber-300">Open Drawers &amp; Rooms [E / TAP]:</strong> Search table drawers around the mansion for Keys &amp; Escape Parts. Look upstairs in <strong>2F North Mystic Sanctum</strong> for the <strong>Photo Frame</strong> and place it on the South Foyer Exit Door to go outside!
+              </div>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="w-5 h-5 rounded-full bg-emerald-600 text-black font-mono font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                2
+              </span>
+              <div>
+                <strong className="text-emerald-300">Pick ANY 1 of 4 Escapes:</strong>
+                <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-stone-300">
+                  <span>• <strong>Iron Gate:</strong> Bolt Cutters + Gate Key</span>
+                  <span>• <strong>Red Bus (Garage):</strong> Steer (2F Bath) + Park Btn (1F Bath) + Key (Crypt Coffin)</span>
+                  <span>• <strong>River Boat (Crypt -1):</strong> Crowbar + Bell + Oars</span>
+                  <span>• <strong>Alien UFO (Courtyard):</strong> Crystal + Transmitter + Bio-Keycard</span>
+                </div>
+              </div>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="w-5 h-5 rounded-full bg-red-600 text-white font-mono font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                3
+              </span>
+              <div>
+                <strong className="text-red-300">Survive Tatya Vinchu &amp; The Ghost:</strong> Hide inside Wardrobes/Under Beds <strong>[E]</strong> or run into the Ground Floor <strong>Puja Shrine (East)</strong> where ghosts cannot enter. Press <strong>[G]</strong> to Stun for 9s, <strong>[Q]</strong> to Lure, or <strong>[Tab / MAP]</strong> if lost!
+              </div>
+            </li>
+          </ol>
+
+          <div className="mt-3.5 pt-2.5 border-t border-stone-800 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowHowToPlay(false);
+                toggleBlueprintMap();
+              }}
+              className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 border border-amber-700/70 rounded text-amber-300 text-[11px] font-mono font-bold cursor-pointer flex items-center gap-1.5"
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              Open Floor Map [Tab]
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowHowToPlay(false)}
+              className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-black text-xs font-bold uppercase tracking-wider rounded cursor-pointer"
+            >
+              Got It — Play!
+            </button>
+          </div>
         </div>
       )}
 
@@ -1451,20 +1579,20 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                 {/* Route 2 */}
                 <div className="p-2.5 rounded border border-red-900/60 bg-red-950/25">
                   <div className="font-bold text-red-300 uppercase tracking-wider mb-1 text-[11px]">
-                    2. East Garage Red Mumbai Bus
+                    2. East Garage Walk-In Red Mumbai Bus
                   </div>
                   <div className="grid grid-cols-2 gap-1 text-[10px] text-stone-300">
                     <span className="flex items-center gap-1">
-                      {gameState.carFueled || gameState.hasFuelCan ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
-                      Fuel Jerrycan
+                      {gameState.busSteeringInstalled || gameState.hasBusSteering ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
+                      Steering Wheel (2F Bath)
                     </span>
                     <span className="flex items-center gap-1">
-                      {gameState.carBatteryInstalled || gameState.hasCarBattery ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
-                      12V Bus Battery
+                      {gameState.busParkingReleased || gameState.hasBusParkingButton ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
+                      Parking Button (1F Bath)
                     </span>
                     <span className="flex items-center gap-1">
                       {gameState.hasCarKey ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Circle className="w-3 h-3 text-stone-500" />}
-                      Bus Ignition Key
+                      Bus Key (Crypt Coffin)
                     </span>
                   </div>
                 </div>
@@ -1514,7 +1642,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
 
                 {/* Tips */}
                 <div className="p-2 rounded bg-stone-900/90 border border-stone-800 text-[10px] text-stone-400 leading-snug">
-                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf for the Secret Archive &amp; Sanctum. Throw Brass Lotas (<strong className="text-white">Q / LURE</strong>) or flash Vibhuti (<strong className="text-white">G / STUN</strong>) against Tatya &amp; his Porcelain Doll partner across all 4 floors!
+                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf for the Secret Archive, search the Washrooms &amp; Underground Crypt for Bus parts, and walk inside the Bus Door to drive out! Use (<strong className="text-white">Q / LURE</strong>) or (<strong className="text-white">G / STUN</strong>) against Tatya Vinchu &amp; the Kalapur Ghost across all 4 floors!
                 </div>
               </div>
             </div>

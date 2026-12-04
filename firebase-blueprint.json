@@ -188,6 +188,139 @@
         "landingMidSlot",
         "updatedAt"
       ]
+    },
+    "LiveDevice": {
+      "title": "LiveDevice",
+      "description": "Real-time anonymous device presence, PWA install state, Like reaction, and gameplay progress.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "enum": ["curse-of-kalapur"],
+          "description": "Application identifier used for scoped owner list queries."
+        },
+        "deviceClientId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Anonymous per-browser identifier matching the document ID."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "ios", "desktop", "other"],
+          "description": "Detected visitor device category."
+        },
+        "browser": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Detected browser label."
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Game build version string."
+        },
+        "currentScreen": {
+          "type": "string",
+          "enum": ["website", "menu", "playing", "ending"],
+          "description": "Current active screen for live online presence."
+        },
+        "isInstalled": {
+          "type": "boolean",
+          "description": "True if this device installed or launched the PWA."
+        },
+        "isStandalone": {
+          "type": "boolean",
+          "description": "True if currently running in installed standalone mode."
+        },
+        "liked": {
+          "type": "boolean",
+          "description": "True if visitor liked the game."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Number of game sessions started on this device."
+        },
+        "escapesCount": {
+          "type": "integer",
+          "description": "Number of escapes completed on this device."
+        },
+        "playerTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional player-provided nickname."
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable first-seen server timestamp."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Latest live heartbeat server timestamp."
+        }
+      },
+      "required": [
+        "appId",
+        "deviceClientId",
+        "platform",
+        "browser",
+        "appVersion",
+        "currentScreen",
+        "isInstalled",
+        "isStandalone",
+        "liked",
+        "gamesPlayed",
+        "escapesCount",
+        "firstSeenAt",
+        "lastSeenAt"
+      ]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Public aggregate non-PII counters for global likes, visits, game starts, and escapes.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "enum": ["curse-of-kalapur"],
+          "description": "Application identifier."
+        },
+        "totalLikes": {
+          "type": "integer",
+          "description": "Aggregate number of player likes."
+        },
+        "totalVisits": {
+          "type": "integer",
+          "description": "Aggregate number of recorded sessions."
+        },
+        "totalGamesStarted": {
+          "type": "integer",
+          "description": "Aggregate number of 3D horror runs started."
+        },
+        "totalEscapes": {
+          "type": "integer",
+          "description": "Aggregate number of successful mansion escapes."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest counter update."
+        }
+      },
+      "required": [
+        "appId",
+        "totalLikes",
+        "totalVisits",
+        "totalGamesStarted",
+        "totalEscapes",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -203,6 +336,12 @@
       },
       "description": "Player Rate Us ratings and comments readable only by the verified studio owner."
     },
+    "/liveDevices/{deviceId}": {
+      "schema": {
+        "$ref": "#/entities/LiveDevice"
+      },
+      "description": "Live device presence, install status, likes, and session counters readable only by the verified studio owner."
+    },
     "/admins/{adminId}": {
       "schema": {
         "$ref": "#/entities/AdminUser"
@@ -214,6 +353,12 @@
         "$ref": "#/entities/MonetizationConfig"
       },
       "description": "Publicly readable non-PII monetization config writable strictly by the verified studio owner."
+    },
+    "/siteStats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/SiteStats"
+      },
+      "description": "Publicly readable non-PII aggregate likes and gameplay counters with bounded atomic increment rules."
     }
   }
 }

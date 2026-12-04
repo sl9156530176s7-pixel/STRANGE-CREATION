@@ -228,6 +228,7 @@ export function usePWA() {
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
         setDeferredPrompt(null);
+        setIsInstalled(true);
         void recordInstallEvent('install_prompt_accepted');
       }
       return outcome;

@@ -31,7 +31,7 @@ export const DIARY_LORE: Record<string, DiaryEntry> = {
     id: 'diary1',
     title: 'The Zamindar\'s Final Journal',
     date: '14th October 1924',
-    text: 'The villagers whisper of a curse. Four ways out exist: restore the Ancestor Portrait & unchain the Front Gate, fuel & wire the Red Mumbai BEST Bus in the East Courtyard Garage, descend beneath the Storage Wing to the Flooded River Crypt, or charge the hovering Alien UFO Tractor Pad in the East Monsoon Courtyard!',
+    text: 'The villagers whisper of a curse. Four ways out exist: restore the Ancestor Portrait & unchain the Front Gate, open & outfit the Red Mumbai BEST Bus in the East Courtyard Garage (Steering Wheel, Parking Button & Bus Key hidden in Bathrooms & Underground Crypt), descend to the Flooded River Crypt, or charge the hovering Alien UFO Tractor Pad!',
   },
   diary2: {
     id: 'diary2',
@@ -80,8 +80,8 @@ export interface SaveData {
   hasBoltCutters?: boolean;
   hasCrowbar?: boolean;
   hasTantricBell?: boolean;
-  hasFuelCan?: boolean;
-  hasCarBattery?: boolean;
+  hasBusSteering?: boolean;
+  hasBusParkingButton?: boolean;
   hasCarKey?: boolean;
   hasBoatOars?: boolean;
   hasAlienCrystal?: boolean;
@@ -90,8 +90,8 @@ export interface SaveData {
   alienCrystalInstalled?: boolean;
   alienSignalSent?: boolean;
   alienBeamActivated?: boolean;
-  carFueled?: boolean;
-  carBatteryInstalled?: boolean;
+  busSteeringInstalled?: boolean;
+  busParkingReleased?: boolean;
   secretPassageOpen?: boolean;
   breakerPowerOn?: boolean;
   decoys?: number;
@@ -211,12 +211,12 @@ export class GameStateManager {
   public cellarValveTurned = false;
   public cellarUnlocked = false;
 
-  // Escape Route 3: East Courtyard Garage Red Mumbai BEST Bus
-  public hasFuelCan = false;
-  public hasCarBattery = false;
+  // Escape Route 3: East Courtyard Garage Red Mumbai BEST Bus (Walk-in Door + Steering + Parking Button + Bus Key)
+  public hasBusSteering = false;
+  public hasBusParkingButton = false;
   public hasCarKey = false;
-  public carFueled = false;
-  public carBatteryInstalled = false;
+  public busSteeringInstalled = false;
+  public busParkingReleased = false;
   public carStarted = false;
 
   // Escape Route 4: Courtyard Alien UFO Tractor Beam
@@ -361,8 +361,8 @@ export class GameStateManager {
       hasBoltCutters: this.hasBoltCutters,
       hasCrowbar: this.hasCrowbar,
       hasTantricBell: this.hasTantricBell,
-      hasFuelCan: this.hasFuelCan,
-      hasCarBattery: this.hasCarBattery,
+      hasBusSteering: this.hasBusSteering,
+      hasBusParkingButton: this.hasBusParkingButton,
       hasCarKey: this.hasCarKey,
       hasBoatOars: this.hasBoatOars,
       hasAlienCrystal: this.hasAlienCrystal,
@@ -371,8 +371,8 @@ export class GameStateManager {
       alienCrystalInstalled: this.alienCrystalInstalled,
       alienSignalSent: this.alienSignalSent,
       alienBeamActivated: this.alienBeamActivated,
-      carFueled: this.carFueled,
-      carBatteryInstalled: this.carBatteryInstalled,
+      busSteeringInstalled: this.busSteeringInstalled,
+      busParkingReleased: this.busParkingReleased,
       secretPassageOpen: this.secretPassageOpen,
       breakerPowerOn: this.breakerPowerOn,
       decoys: this.decoys,
@@ -416,8 +416,8 @@ export class GameStateManager {
       this.hasBoltCutters = !!data.hasBoltCutters;
       this.hasCrowbar = !!data.hasCrowbar;
       this.hasTantricBell = !!data.hasTantricBell;
-      this.hasFuelCan = !!data.hasFuelCan;
-      this.hasCarBattery = !!data.hasCarBattery;
+      this.hasBusSteering = !!data.hasBusSteering;
+      this.hasBusParkingButton = !!data.hasBusParkingButton;
       this.hasCarKey = !!data.hasCarKey;
       this.hasBoatOars = !!data.hasBoatOars;
       this.hasAlienCrystal = !!data.hasAlienCrystal;
@@ -426,8 +426,8 @@ export class GameStateManager {
       this.alienCrystalInstalled = !!data.alienCrystalInstalled;
       this.alienSignalSent = !!data.alienSignalSent;
       this.alienBeamActivated = !!data.alienBeamActivated;
-      this.carFueled = !!data.carFueled;
-      this.carBatteryInstalled = !!data.carBatteryInstalled;
+      this.busSteeringInstalled = !!data.busSteeringInstalled;
+      this.busParkingReleased = !!data.busParkingReleased;
       this.secretPassageOpen = !!data.secretPassageOpen;
       this.breakerPowerOn = data.breakerPowerOn !== undefined ? !!data.breakerPowerOn : true;
       this.decoys = typeof data.decoys === 'number' ? data.decoys : 2;
@@ -520,11 +520,11 @@ export class GameStateManager {
     this.hasCrowbar = false;
     this.hasTantricBell = false;
     this.hasBoatOars = false;
-    this.hasFuelCan = false;
-    this.hasCarBattery = false;
+    this.hasBusSteering = false;
+    this.hasBusParkingButton = false;
     this.hasCarKey = false;
-    this.carFueled = false;
-    this.carBatteryInstalled = false;
+    this.busSteeringInstalled = false;
+    this.busParkingReleased = false;
     this.carStarted = false;
     this.hasAlienCrystal = false;
     this.hasAlienTransmitter = false;
@@ -559,7 +559,7 @@ export class GameStateManager {
     this.isHiding = null;
     this.currentHidingId = null;
 
-    this.currentObjective = 'Day 1: Search drawers! 4 Escapes: Gate, Mumbai Bus, River Boat, or Alien UFO Beam.';
+    this.currentObjective = 'Step 1: Search drawers [E] for Keys & Parts, or grab the Photo Frame in 2F Sanctum to unlock South Exit.';
     this.framePlacedOnDoor = false;
     this.exitUnlocked = false;
     this.gateChainsCut = false;
@@ -598,6 +598,58 @@ export class GameStateManager {
     this.currentObjective = obj;
     this.showSubtitle(`Objective Updated: ${obj}`, 4500);
     this.notify();
+  }
+
+  public getLiveGuidance(): {
+    actionHint: string;
+    gateDone: number;
+    busDone: number;
+    boatDone: number;
+    ufoDone: number;
+  } {
+    const gateDone =
+      (this.framePlacedOnDoor ? 1 : 0) +
+      (this.hasBoltCutters || this.gateChainsCut ? 1 : 0) +
+      (this.hasGateKey || this.gatePadlockUnlocked ? 1 : 0);
+
+    const busDone =
+      (this.hasBusSteering || this.busSteeringInstalled ? 1 : 0) +
+      (this.hasBusParkingButton || this.busParkingReleased ? 1 : 0) +
+      (this.hasCarKey ? 1 : 0);
+
+    const boatDone =
+      (this.hasCrowbar || this.cellarBarsPried ? 1 : 0) +
+      (this.hasTantricBell || this.cellarSealBroken ? 1 : 0) +
+      (this.hasBoatOars ? 1 : 0);
+
+    const ufoDone =
+      (this.hasAlienCrystal || this.alienCrystalInstalled ? 1 : 0) +
+      (this.hasAlienTransmitter || this.alienSignalSent ? 1 : 0) +
+      (this.hasAlienKeycard || this.alienBeamActivated ? 1 : 0);
+
+    let actionHint = '';
+
+    if (this.hasPhotoFrame && !this.framePlacedOnDoor) {
+      actionHint = 'Go to Ground Floor Grand Foyer South Exit Door & press [E] to mount the Photo Frame!';
+    } else if (busDone === 3) {
+      actionHint = 'BUS READY! Go outside East Garage -> open Bus Door [E] -> install parts & drive out!';
+    } else if (gateDone === 3 && this.exitUnlocked) {
+      actionHint = 'GATE READY! Step out South Exit Door to the Front Iron Gate to cut chains & unlock!';
+    } else if (boatDone === 3) {
+      actionHint = 'BOAT READY! Go down Storage Crypt Stairs (-1) to the River Boat Dock & escape!';
+    } else if (ufoDone === 3 && this.exitUnlocked) {
+      actionHint = 'UFO READY! Step outside to the Courtyard Alien UFO Pad to beam up & escape!';
+    } else if (!this.framePlacedOnDoor) {
+      if (this.hasAtticKey) {
+        actionHint = 'Sanctum Key ready! Go Upstairs (2F North Mystic Sanctum) to grab the Ancestor Photo Frame!';
+      } else {
+        actionHint = 'Open wooden drawers [E] for Keys & Tools, OR go Upstairs (2F North) for Photo Frame + Bathrooms for Bus parts!';
+      }
+    } else {
+      actionHint = 'Exit Unsealed! Head outside South OR underground Crypt (-1) and finish ANY 1 of the 4 escapes!';
+    }
+
+    return { actionHint, gateDone, busDone, boatDone, ufoDone };
   }
 }
 
