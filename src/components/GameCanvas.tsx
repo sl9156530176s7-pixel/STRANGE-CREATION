@@ -141,6 +141,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const clockTickTimerRef = useRef(1.0);
   const waterDripTimerRef = useRef(3.0);
   const lastAppliedSessionRef = useRef(0);
+  const lastVillainTypeRef = useRef(gameState.settings.villainType);
 
   // Live callback & mode refs so WebGL scene never tears down on mode transitions
   const modeRef = useRef(mode);
@@ -417,19 +418,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       stunFlashTimer = 0.55;
       stunFlashLight.intensity = 9.0;
 
+      const isDualMode = gameState.settings.villainType === 'both';
       const dist = ghost.position.distanceTo(player.position);
       const vertDiff = Math.abs(ghost.position.y - player.feetY);
-      const pDist = secondaryGhost.position.distanceTo(player.position);
-      const pVertDiff = Math.abs(secondaryGhost.position.y - player.feetY);
       const hitMain = dist <= 6.2 && vertDiff <= 3.0;
-      const hitPartner = pDist <= 6.2 && pVertDiff <= 3.0;
+      const pDist = isDualMode ? secondaryGhost.position.distanceTo(player.position) : Infinity;
+      const pVertDiff = isDualMode ? Math.abs(secondaryGhost.position.y - player.feetY) : Infinity;
+      const hitPartner = isDualMode && pDist <= 6.2 && pVertDiff <= 3.0;
       if (hitMain) ghost.stun(9.0);
       if (hitPartner) secondaryGhost.stun(9.0);
       if (hitMain || hitPartner) {
         gameState.villainStunTimer = 9.0;
         const hitLabel =
           hitMain && hitPartner
-            ? 'Both Villains'
+            ? 'Both Ghosts'
             : (hitMain ? ghost.activeVillain : secondaryGhost.activeVillain) === 'tatya'
             ? 'Tatya Vinchu'
             : 'The Kalapur Ghost';
@@ -438,8 +440,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           4200
         );
       } else {
+        const missLabel = isDualMode
+          ? 'Both ghosts were out of range'
+          : ghost.activeVillain === 'tatya'
+          ? 'Tatya Vinchu was out of range'
+          : 'The Kalapur Ghost was out of range';
         gameState.showSubtitle(
-          `Scattered Sacred Vibhuti Ash — Villains were out of range! (${gameState.stunCharges} left)`,
+          `Scattered Sacred Vibhuti Ash — ${missLabel}! (${gameState.stunCharges} left)`,
           3000
         );
       }
@@ -831,8 +838,25 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         activeHouse.gatePadlockMesh.visible = !gameState.gatePadlockUnlocked;
       }
 
+      // 4B. Detect live villainType switch (Menu or Pause Menu) & keep partner ghost synchronized
+      const activeVillainMode = gameState.settings.villainType;
+      const isDualMode = activeVillainMode === 'both';
+      if (lastVillainTypeRef.current !== activeVillainMode) {
+        lastVillainTypeRef.current = activeVillainMode;
+        if (isDualMode) {
+          secondaryGhost.resetToStart();
+        } else {
+          secondaryGhost.stunTimer = 0;
+          secondaryGhost.state = 'patrol';
+        }
+        ghost.updateVillainModel();
+        secondaryGhost.updateVillainModel();
+      }
+
       // 5. Mode-based updates
       if (currentMode === 'menu') {
+        ghost.updateVillainModel();
+        secondaryGhost.updateVillainModel();
         menuCamAngle += delta * 0.08;
         menuCam.position.set(
           Math.sin(menuCamAngle) * 14,
@@ -900,12 +924,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             }, 600);
           }
 
-          // Chilling Spatial Puppet Giggle / Tantric Whisper from closest villain
+          // Chilling Spatial Puppet Giggle / Tantric Whisper from closest active ghost
           whisperTimerRef.current -= delta;
           if (whisperTimerRef.current <= 0) {
             whisperTimerRef.current = 9 + Math.random() * 14;
             const d1 = ghost.position.distanceTo(player.position);
-            const d2 = secondaryGhost.position.distanceTo(player.position);
+            const d2 = isDualMode ? secondaryGhost.position.distanceTo(player.position) : Infinity;
             const nearest = d1 <= d2 ? ghost : secondaryGhost;
             const distToNearest = Math.min(d1, d2);
             if (distToNearest < 16) {
@@ -956,11 +980,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 dec.mesh.position.y = floorY + 0.1;
                 soundManager.playDecoyThrowClang();
                 const alertedMain = ghost.position.distanceTo(dec.mesh.position) < 26;
-                const alertedPartner = secondaryGhost.position.distanceTo(dec.mesh.position) < 26;
+                const alertedPartner = isDualMode && secondaryGhost.position.distanceTo(dec.mesh.position) < 26;
                 if (alertedMain) ghost.investigatePosition(dec.mesh.position);
                 if (alertedPartner) secondaryGhost.investigatePosition(dec.mesh.position);
                 if (alertedMain || alertedPartner) {
-                  gameState.showSubtitle('CLANG! The Brass Lota echoed — Tatya & Ghost are investigating!', 3200);
+                  const decoyTargetLabel =
+                    alertedMain && alertedPartner
+                      ? 'Tatya & Ghost are investigating'
+                      : (alertedMain ? ghost.activeVillain : secondaryGhost.activeVillain) === 'tatya'
+                      ? 'Tatya Vinchu is investigating'
+                      : 'The Kalapur Ghost is investigating';
+                  gameState.showSubtitle(`CLANG! The Brass Lota echoed — ${decoyTargetLabel}!`, 3200);
                 }
               }
             } else if (dec.age > 3.2) {
@@ -1063,7 +1093,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             }, 1950);
           };
 
-          // Update Dual Villains AI with floor-bucketed spatial colliders & cross-alerting
+          // Update Active Ghost(s) AI with floor-bucketed spatial colliders
           const ghostFloorColliders = getFloorColliders(
             activeHouse.colliderBuckets,
             ghost.position.y,
@@ -1080,12 +1110,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             ghostFloorColliders,
             () => triggerCatch(ghost),
             activeHouse.interactives,
-            secondaryGhost.position,
-            (pos) => secondaryGhost.investigatePosition(pos),
+            isDualMode ? secondaryGhost.position : undefined,
+            isDualMode ? (pos) => secondaryGhost.investigatePosition(pos) : undefined,
             false
           );
 
-          if (!isJumpscaringRef.current) {
+          if (isDualMode && !isJumpscaringRef.current) {
             const partnerFloorColliders = getFloorColliders(
               activeHouse.colliderBuckets,
               secondaryGhost.position.y,
@@ -1106,18 +1136,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               (pos) => ghost.investigatePosition(pos),
               false
             );
+          } else if (!isDualMode) {
+            secondaryGhost.stunTimer = 0;
+            secondaryGhost.state = 'patrol';
           }
 
-          // Reconcile combined threat & proximity alerts across both Tatya Vinchu & The Kalapur Ghost
-          gameState.villainStunTimer = Math.max(ghost.stunTimer, secondaryGhost.stunTimer);
+          // Reconcile threat & proximity alerts across active ghost(s)
+          gameState.villainStunTimer = isDualMode
+            ? Math.max(ghost.stunTimer, secondaryGhost.stunTimer)
+            : ghost.stunTimer;
           const mainDist = ghost.position.distanceTo(player.position);
-          const partnerDist = secondaryGhost.position.distanceTo(player.position);
+          const partnerDist = isDualMode ? secondaryGhost.position.distanceTo(player.position) : Infinity;
           const minVillainDist = Math.min(mainDist, partnerDist);
           gameState.ghostDistance = minVillainDist;
 
-          const eitherChasing = ghost.state === 'chase' || secondaryGhost.state === 'chase';
-          const eitherInvestigating = ghost.state === 'investigate' || secondaryGhost.state === 'investigate';
-          const eitherSearching = ghost.state === 'search' || secondaryGhost.state === 'search';
+          const eitherChasing = ghost.state === 'chase' || (isDualMode && secondaryGhost.state === 'chase');
+          const eitherInvestigating = ghost.state === 'investigate' || (isDualMode && secondaryGhost.state === 'investigate');
+          const eitherSearching = ghost.state === 'search' || (isDualMode && secondaryGhost.state === 'search');
 
           if (eitherChasing) {
             gameState.ghostState = 'chase';
@@ -1141,10 +1176,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             }
           }
 
-          const tatyaEntity = ghost.activeVillain === 'tatya' ? ghost : secondaryGhost;
-          const tatyaDist = tatyaEntity.position.distanceTo(player.position);
-          if (tatyaEntity.state === 'chase' || tatyaDist < 12) {
-            soundManager.playTatyaVoiceChant(tatyaDist / 14);
+          if (isDualMode || ghost.activeVillain === 'tatya') {
+            const tatyaEntity = ghost.activeVillain === 'tatya' ? ghost : secondaryGhost;
+            const tatyaDist = tatyaEntity.position.distanceTo(player.position);
+            if (tatyaEntity.state === 'chase' || tatyaDist < 12) {
+              soundManager.playTatyaVoiceChant(tatyaDist / 14);
+            }
           }
         } else if (isJumpscaringRef.current && killingGhostRef.current) {
           // Active per-frame 3D Kill, Slash & Jaw Bite Lunge Animation!

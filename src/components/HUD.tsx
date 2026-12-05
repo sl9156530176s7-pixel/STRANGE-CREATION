@@ -1374,7 +1374,16 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                 3
               </span>
               <div>
-                <strong className="text-red-300">Survive Tatya Vinchu &amp; The Ghost:</strong> Hide inside Wardrobes/Under Beds <strong>[E]</strong> or run into the Ground Floor <strong>Puja Shrine (East)</strong> where ghosts cannot enter. Press <strong>[G]</strong> to Stun for 9s, <strong>[Q]</strong> to Lure, or <strong>[Tab / MAP]</strong> if lost!
+                <strong className="text-red-300">
+                  Survive{' '}
+                  {gameState.settings.villainType === 'both'
+                    ? 'Tatya Vinchu & The Ghost'
+                    : gameState.settings.villainType === 'ghost'
+                    ? 'The Kalapur Ghost'
+                    : 'Tatya Vinchu'}
+                  :
+                </strong>{' '}
+                Hide inside Wardrobes/Under Beds <strong>[E]</strong> or run into the Ground Floor <strong>Puja Shrine (East)</strong> where {gameState.settings.villainType === 'both' ? 'ghosts cannot enter' : 'the ghost cannot enter'}. Press <strong>[G]</strong> to Stun for 9s, <strong>[Q]</strong> to Lure, or <strong>[Tab / MAP]</strong> if lost!
               </div>
             </li>
           </ol>
@@ -1642,7 +1651,13 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
 
                 {/* Tips */}
                 <div className="p-2 rounded bg-stone-900/90 border border-stone-800 text-[10px] text-stone-400 leading-snug">
-                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf for the Secret Archive, search the Washrooms &amp; Underground Crypt for Bus parts, and walk inside the Bus Door to drive out! Use (<strong className="text-white">Q / LURE</strong>) or (<strong className="text-white">G / STUN</strong>) against Tatya Vinchu &amp; the Kalapur Ghost across all 4 floors!
+                  <strong className="text-amber-300">Tips:</strong> Pull the Library Bookshelf for the Secret Archive, search the Washrooms &amp; Underground Crypt for Bus parts, and walk inside the Bus Door to drive out! Use (<strong className="text-white">Q / LURE</strong>) or (<strong className="text-white">G / STUN</strong>) against{' '}
+                  {gameState.settings.villainType === 'both'
+                    ? 'Tatya Vinchu & the Kalapur Ghost'
+                    : gameState.settings.villainType === 'ghost'
+                    ? 'the Kalapur Ghost'
+                    : 'Tatya Vinchu'}{' '}
+                  across all 4 floors!
                 </div>
               </div>
             </div>

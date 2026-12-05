@@ -512,6 +512,11 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
 
   // Deduplicated unique downloader list combining confirmed download events + installed live devices
   const uniqueDownloaders = useMemo(() => {
+    const deviceMetaById = new Map<string, LiveDeviceRecord>();
+    for (const d of liveDevices) {
+      deviceMetaById.set(d.deviceClientId, d);
+    }
+
     const map = new Map<
       string,
       {
@@ -525,6 +530,9 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
         eventCount: number;
         latestAtMs: number;
         isOnline: boolean;
+        gamesPlayed: number;
+        escapesCount: number;
+        liked: boolean;
       }
     >();
 
@@ -541,24 +549,31 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
         eventCount: 1,
         latestAtMs: d.lastSeenAtMs,
         isOnline: nowMs - d.lastSeenAtMs <= ONLINE_WINDOW_MS,
+        gamesPlayed: d.gamesPlayed,
+        escapesCount: d.escapesCount,
+        liked: d.liked,
       });
     }
 
     for (const ev of downloads) {
       const existing = map.get(ev.deviceClientId);
       const isConf = isConfirmedDownloadType(ev.installType);
+      const liveMatch = deviceMetaById.get(ev.deviceClientId);
       if (!existing) {
         map.set(ev.deviceClientId, {
           deviceClientId: ev.deviceClientId,
           platform: ev.platform,
           browser: ev.browser,
           appVersion: ev.appVersion,
-          playerTag: ev.playerTag,
+          playerTag: ev.playerTag || liveMatch?.playerTag,
           latestInstallType: ev.installType,
           confirmed: isConf,
           eventCount: 1,
           latestAtMs: ev.createdAtMs,
-          isOnline: false,
+          isOnline: liveMatch ? nowMs - liveMatch.lastSeenAtMs <= ONLINE_WINDOW_MS : false,
+          gamesPlayed: liveMatch?.gamesPlayed ?? 0,
+          escapesCount: liveMatch?.escapesCount ?? 0,
+          liked: liveMatch?.liked ?? false,
         });
       } else {
         existing.eventCount += 1;
@@ -976,7 +991,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
             )}
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               {/* Live Online Now */}
               <div className="rounded-xl border border-emerald-800/60 bg-stone-950/80 p-4 space-y-1">
                 <div className="flex items-center justify-between text-xs text-stone-300">
@@ -994,31 +1009,17 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 </div>
               </div>
 
-              {/* Total Downloader Number */}
-              <div className="rounded-xl border border-red-800/60 bg-red-950/20 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-red-200">
-                  <span className="font-semibold">Total Downloaders</span>
+              {/* Total Downloaders */}
+              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
+                <div className="flex items-center justify-between text-xs text-stone-400">
+                  <span>Total Downloaders</span>
                   <Download className="w-4 h-4 text-red-400" />
                 </div>
                 <div className="text-2xl font-serif font-bold text-white tabular-nums">
                   {stats.totalDownloadersCount}
                 </div>
-                <div className="text-[11px] text-stone-400 font-mono">
-                  {stats.downloadersAndroid}A · {stats.downloadersIos}iOS · {stats.downloadersDesktop}PC · {stats.totalInstallEvents} events
-                </div>
-              </div>
-
-              {/* Confirmed Installs */}
-              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-stone-400">
-                  <span>Confirmed Installs</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div className="text-2xl font-serif font-bold text-white tabular-nums">
-                  {stats.confirmedDownloadersCount}
-                </div>
                 <div className="text-[11px] text-stone-500">
-                  {stats.clickedOnlyDownloadersCount} click-only · {stats.totalKnownDevices} devices
+                  {stats.confirmedDownloadersCount} confirmed · {stats.totalKnownDevices} devices · {stats.totalInstallEvents} events
                 </div>
               </div>
 
@@ -1043,7 +1044,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
               </div>
 
               {/* Gameplay & Platforms */}
-              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1 col-span-2 sm:col-span-1">
+              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
                 <div className="flex items-center justify-between text-xs text-stone-400">
                   <span>Runs / Escapes / OS</span>
                   <Gamepad2 className="w-4 h-4 text-sky-400" />

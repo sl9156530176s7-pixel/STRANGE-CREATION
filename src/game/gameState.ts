@@ -13,7 +13,7 @@ export interface GameSettings {
   lightingMode: 'dark' | 'light';
   fpsPresetVersion?: number;
   showSubtitles: boolean;
-  villainType: 'tatya' | 'ghost';
+  villainType: 'tatya' | 'ghost' | 'both';
   songEnabled: boolean;
   difficulty: 'normal' | 'nightmare' | 'hardcore';
   cameraHeadBob: boolean;
@@ -109,7 +109,7 @@ export interface SaveData {
   playerPos: [number, number, number];
   playerRotY: number;
   timestamp: number;
-  villainType?: 'tatya' | 'ghost';
+  villainType?: 'tatya' | 'ghost' | 'both';
   songEnabled?: boolean;
   difficulty?: 'normal' | 'nightmare' | 'hardcore';
 }
@@ -178,7 +178,7 @@ export function getZoneName(x: number, y: number, z: number): string {
 
 export class GameStateManager {
   public settings: GameSettings = DEFAULT_SETTINGS;
-  public villainType: 'tatya' | 'ghost' = 'tatya';
+  public villainType: 'tatya' | 'ghost' | 'both' = 'tatya';
 
   // 4-Day Escape System
   public currentDay = 1;
@@ -320,7 +320,12 @@ export class GameStateManager {
           merged.fpsPresetVersion = 2;
           localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
         }
+        // Ensure villainType is a valid mode ('tatya' | 'ghost' | 'both')
+        if (merged.villainType !== 'tatya' && merged.villainType !== 'ghost' && merged.villainType !== 'both') {
+          merged.villainType = 'tatya';
+        }
         this.settings = merged;
+        this.villainType = merged.villainType;
       }
     } catch (e) {
       console.warn('Failed to load settings:', e);
@@ -329,6 +334,7 @@ export class GameStateManager {
 
   public saveSettings(newSettings: Partial<GameSettings>) {
     this.settings = { ...this.settings, ...newSettings, fpsPresetVersion: 2 };
+    this.villainType = this.settings.villainType;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch (e) {

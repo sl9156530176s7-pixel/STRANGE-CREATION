@@ -491,8 +491,10 @@ export class KalapurGhost {
   private killOriginPos = new THREE.Vector3();
 
   public get activeVillain(): 'tatya' | 'ghost' {
-    if (this.role === 'primary') return gameState.settings.villainType;
-    return gameState.settings.villainType === 'tatya' ? 'ghost' : 'tatya';
+    if (this.role === 'primary') {
+      return gameState.settings.villainType === 'ghost' ? 'ghost' : 'tatya';
+    }
+    return gameState.settings.villainType === 'ghost' ? 'tatya' : 'ghost';
   }
 
   constructor(waypoints: THREE.Vector3[], role: 'primary' | 'partner' = 'primary', customStartPos?: THREE.Vector3) {
@@ -1363,10 +1365,13 @@ export class KalapurGhost {
   }
 
   public updateVillainModel() {
+    const isPresentInHouse = this.role === 'primary' || gameState.settings.villainType === 'both';
     const isTatya = this.activeVillain === 'tatya';
-    this.tatyaGroup.visible = isTatya;
-    this.ghostGroup.visible = !isTatya;
-    this.ghostAuraLight.visible = !isTatya;
+    this.mesh.visible = isPresentInHouse;
+    this.tatyaGroup.visible = isPresentInHouse && isTatya;
+    this.ghostGroup.visible = isPresentInHouse && !isTatya;
+    this.ghostAuraLight.visible = isPresentInHouse && !isTatya;
+    this.eyesLight.visible = isPresentInHouse;
     this.eyesLight.position.y = isTatya ? 1.80 : 2.52;
   }
 
@@ -2405,6 +2410,7 @@ export class KalapurGhost {
     this.isChantingDialogue = false;
     this.lastSpottedDialogueTime = 0;
     this.breakerSabotageTimer = 55 + Math.random() * 35;
+    this.updateVillainModel();
   }
 }
 

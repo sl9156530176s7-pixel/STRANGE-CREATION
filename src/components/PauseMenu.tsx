@@ -346,29 +346,35 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onSave, onMainMe
               </div>
 
               {/* Villain Selector */}
-              <div className="flex justify-between items-center pt-2 border-t border-stone-800">
-                <span className="font-semibold text-stone-300">Active Villain</span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => handleSettingChange('villainType', 'tatya')}
-                    className={`px-3 py-1 rounded border cursor-pointer font-bold ${
-                      settings.villainType === 'tatya'
-                        ? 'bg-red-900 border-red-500 text-white'
-                        : 'bg-stone-900 border-stone-800 text-stone-400'
-                    }`}
-                  >
-                    Tatya Vinchu
-                  </button>
-                  <button
-                    onClick={() => handleSettingChange('villainType', 'ghost')}
-                    className={`px-3 py-1 rounded border cursor-pointer font-bold ${
-                      settings.villainType === 'ghost'
-                        ? 'bg-red-900 border-red-500 text-white'
-                        : 'bg-stone-900 border-stone-800 text-stone-400'
-                    }`}
-                  >
-                    Ghost
-                  </button>
+              <div className="flex flex-wrap justify-between items-center pt-2 border-t border-stone-800 gap-2">
+                <div className="flex flex-col text-left">
+                  <span className="font-semibold text-stone-300">Ghosts in House</span>
+                  <span className="text-[10px] text-stone-500">
+                    {settings.villainType === 'both'
+                      ? '2 Ghosts: Tatya & Kalapur Ghost'
+                      : settings.villainType === 'ghost'
+                      ? '1 Ghost: Kalapur Ghost only'
+                      : '1 Ghost: Tatya Vinchu only'}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  {([
+                    { id: 'tatya', label: 'Tatya (1)' },
+                    { id: 'ghost', label: 'Ghost (1)' },
+                    { id: 'both', label: 'Both (2)' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => handleSettingChange('villainType', opt.id)}
+                      className={`px-2 py-1 rounded border cursor-pointer font-bold text-[10px] uppercase ${
+                        settings.villainType === opt.id
+                          ? 'bg-red-900 border-red-500 text-white'
+                          : 'bg-stone-900 border-stone-800 text-stone-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

@@ -196,6 +196,40 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <span className="text-[11px] text-red-400 tracking-widest opacity-90">ENTER HORIZONTAL</span>
         </button>
 
+        {/* Ghosts in House Quick Selector (1 Ghost vs Both) */}
+        <div className="col-span-2 md:col-span-1 bg-stone-950/85 border border-stone-800/90 rounded p-2 backdrop-blur-sm shadow-md">
+          <div className="flex items-center justify-between px-1 mb-1.5">
+            <span className="text-[10px] font-mono tracking-widest uppercase text-stone-400">
+              GHOSTS IN HOUSE
+            </span>
+            <span className="text-[10px] font-mono text-red-400 font-bold uppercase">
+              {settings.villainType === 'both' ? '2 GHOSTS' : '1 GHOST ONLY'}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              { id: 'tatya', label: 'Tatya (1)' },
+              { id: 'ghost', label: 'Ghost (1)' },
+              { id: 'both', label: 'Both (2)' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => {
+                  soundManager.playItemPickup();
+                  handleSettingChange('villainType', opt.id);
+                }}
+                className={`py-1.5 px-1.5 rounded border text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                  settings.villainType === opt.id
+                    ? 'bg-red-900 border-red-400 text-white shadow-[0_0_12px_rgba(220,38,38,0.55)]'
+                    : 'bg-stone-900/90 border-stone-800 text-stone-400 hover:border-stone-700 hover:text-stone-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Continue Button */}
         <button
           onClick={() => {
@@ -520,33 +554,36 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </div>
                 </div>
 
-                {/* Villain Selection */}
-                <div className="flex justify-between items-center pt-2">
+                {/* Villain / Ghosts in House Selection */}
+                <div className="flex flex-wrap justify-between items-center pt-2 gap-2">
                   <div className="flex flex-col">
-                    <span className="font-semibold text-stone-200">Primary Stalker</span>
-                    <span className="text-[10px] text-stone-500">Both Tatya &amp; Kalapur Ghost hunt you</span>
+                    <span className="font-semibold text-stone-200">Ghosts in House</span>
+                    <span className="text-[10px] text-stone-500">
+                      {settings.villainType === 'both'
+                        ? 'Both Tatya Vinchu & Kalapur Ghost hunt together'
+                        : settings.villainType === 'ghost'
+                        ? 'Only Kalapur Ghost hunts inside the house (1 Ghost)'
+                        : 'Only Tatya Vinchu hunts inside the house (1 Ghost)'}
+                    </span>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleSettingChange('villainType', 'tatya')}
-                      className={`px-3 py-1.5 text-xs uppercase tracking-wider rounded border cursor-pointer font-bold ${
-                        settings.villainType === 'tatya'
-                          ? 'bg-red-900 border-red-500 text-white shadow-[0_0_15px_rgba(220,38,38,0.6)]'
-                          : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
-                      }`}
-                    >
-                      Tatya Vinchu
-                    </button>
-                    <button
-                      onClick={() => handleSettingChange('villainType', 'ghost')}
-                      className={`px-3 py-1.5 text-xs uppercase tracking-wider rounded border cursor-pointer font-bold ${
-                        settings.villainType === 'ghost'
-                          ? 'bg-red-900 border-red-500 text-white shadow-[0_0_15px_rgba(220,38,38,0.6)]'
-                          : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
-                      }`}
-                    >
-                      Ghost
-                    </button>
+                  <div className="flex gap-1.5">
+                    {([
+                      { id: 'tatya', label: 'Tatya (1)' },
+                      { id: 'ghost', label: 'Ghost (1)' },
+                      { id: 'both', label: 'Both (2)' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => handleSettingChange('villainType', opt.id)}
+                        className={`px-2.5 py-1.5 text-[11px] uppercase tracking-wider rounded border cursor-pointer font-bold ${
+                          settings.villainType === opt.id
+                            ? 'bg-red-900 border-red-500 text-white shadow-[0_0_15px_rgba(220,38,38,0.6)]'
+                            : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -652,13 +689,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
                 <div>
                   <h3 className="text-red-400 font-serif font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <Eye className="w-4 h-4" /> Tatya Vinchu &amp; The Kalapur Ghost
+                    <Eye className="w-4 h-4" />{' '}
+                    {settings.villainType === 'both'
+                      ? 'Tatya Vinchu & The Kalapur Ghost (2 Ghosts)'
+                      : settings.villainType === 'ghost'
+                      ? 'The Kalapur Ghost (1 Ghost Mode)'
+                      : 'Tatya Vinchu (1 Ghost Mode)'}
                   </h3>
                   <ul className="text-xs text-stone-300 space-y-1.5 list-disc list-inside">
-                    <li>Both Tatya Vinchu and the glowing Kalapur Ghost roam freely across every corridor, staircase, and room on all 4 floors.</li>
-                    <li>When your screen distorts and your heartbeat accelerates, one of them is hunting nearby — spotting you alerts the other!</li>
+                    <li>
+                      {settings.villainType === 'both'
+                        ? 'Both Tatya Vinchu and the glowing Kalapur Ghost roam freely across every corridor, staircase, and room on all 4 floors.'
+                        : settings.villainType === 'ghost'
+                        ? 'Only The Kalapur Ghost stalks the corridors, staircases, and rooms across all 4 floors.'
+                        : 'Only Tatya Vinchu stalks the corridors, staircases, and rooms across all 4 floors.'}
+                    </li>
+                    <li>
+                      {settings.villainType === 'both'
+                        ? 'When your screen distorts and your heartbeat accelerates, one of them is hunting nearby — spotting you alerts the other!'
+                        : 'When your screen distorts and your heartbeat accelerates, the ghost is hunting nearby!'}
+                    </li>
                     <li>Hide inside wardrobes or under beds with <strong>[E]</strong>, or take refuge inside the Ground Floor Puja Shrine.</li>
-                    <li>Use <strong>[Q]</strong> Brass Lotas to lure both villains away or <strong>[G]</strong> Sacred Vibhuti Ash to stun them for 9 seconds.</li>
+                    <li>
+                      Use <strong>[Q]</strong> Brass Lotas to lure {settings.villainType === 'both' ? 'both ghosts' : 'the ghost'} away or <strong>[G]</strong> Sacred Vibhuti Ash to stun {settings.villainType === 'both' ? 'them' : 'it'} for 9 seconds.
+                    </li>
                   </ul>
                 </div>
               </div>
