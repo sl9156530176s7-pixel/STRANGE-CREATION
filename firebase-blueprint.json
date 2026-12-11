@@ -189,6 +189,69 @@
         "updatedAt"
       ]
     },
+    "ShowcaseConfig": {
+      "title": "ShowcaseConfig",
+      "description": "Owner-controlled official trailer video URL and end-of-page Link in Bio showcase for Strange Creation.",
+      "type": "object",
+      "properties": {
+        "trailerVideoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "pattern": "^(|https?://.+|/.+)$",
+          "description": "Optional YouTube or direct MP4/WebM trailer video URL."
+        },
+        "trailerTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Headline displayed in the Official Trailer section."
+        },
+        "trailerCaption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Short description displayed beside the trailer player."
+        },
+        "bioHeading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Title shown on the end-of-page Link in Bio card."
+        },
+        "bioHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Creator handle or studio tag on the Link in Bio card."
+        },
+        "bioTagline": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Short creator bio displayed at the end of the webpage."
+        },
+        "bioLinks": {
+          "type": "array",
+          "description": "Up to 8 customizable Link in Bio action and social links."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest trailer and bio update."
+        }
+      },
+      "required": [
+        "trailerVideoUrl",
+        "trailerTitle",
+        "trailerCaption",
+        "bioHeading",
+        "bioHandle",
+        "bioTagline",
+        "bioLinks",
+        "updatedAt"
+      ]
+    },
     "LiveDevice": {
       "title": "LiveDevice",
       "description": "Real-time anonymous device presence, PWA install state, Like reaction, and gameplay progress.",
@@ -281,6 +344,23 @@
         "lastSeenAt"
       ]
     },
+    "StudioAppsConfig": {
+      "title": "StudioAppsConfig",
+      "description": "Owner-managed Strange Creation catalog of games, AI apps, web tools, and PWA install/download links.",
+      "type": "object",
+      "properties": {
+        "apps": {
+          "type": "array",
+          "description": "Up to 12 studio apps and projects published on the Strange Creation website."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest studio catalog update."
+        }
+      },
+      "required": ["apps", "updatedAt"]
+    },
     "SiteStats": {
       "title": "SiteStats",
       "description": "Public aggregate non-PII counters for global likes, visits, game starts, and escapes.",
@@ -352,7 +432,7 @@
       "schema": {
         "$ref": "#/entities/MonetizationConfig"
       },
-      "description": "Publicly readable non-PII monetization config writable strictly by the verified studio owner."
+      "description": "Publicly readable non-PII studio config (monetization, showcase, studioApps) writable strictly by the verified studio owner."
     },
     "/siteStats/{statId}": {
       "schema": {

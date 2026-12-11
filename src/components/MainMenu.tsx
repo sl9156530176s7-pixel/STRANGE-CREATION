@@ -4,6 +4,7 @@ import { gameState, GameSettings } from '../game/gameState';
 import { soundManager } from '../audio/SoundManager';
 import { Play, RotateCcw, Settings, HelpCircle, X, Volume2, Shield, Eye, Flame, Compass, Youtube, Image as ImageIcon, Music, Download, Globe, RefreshCw, Star, Sun, Moon, Heart } from 'lucide-react';
 import officialLogoImg from '../assets/images/kalapur_official_logo_1793628694332.jpg';
+import { GAME_VERSION } from '../game/version';
 
 interface MainMenuProps {
   onPlay: () => void;
@@ -16,6 +17,9 @@ interface MainMenuProps {
   totalLikes?: number;
   onToggleLike?: () => void;
   updateAvailable?: boolean;
+  checkingUpdate?: boolean;
+  updateStatusMessage?: string;
+  onCheckUpdates?: () => void;
   onApplyUpdate?: () => void;
 }
 
@@ -30,12 +34,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   totalLikes = 0,
   onToggleLike,
   updateAvailable,
+  checkingUpdate = false,
+  updateStatusMessage,
+  onCheckUpdates,
   onApplyUpdate,
 }) => {
   const [hasSave, setHasSave] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showLogoModal, setShowLogoModal] = useState(false);
+  const [updateCheckedManually, setUpdateCheckedManually] = useState(false);
   const [settings, setSettings] = useState<GameSettings>(gameState.settings);
 
   useEffect(() => {
@@ -306,18 +314,60 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <span className="text-stone-600 group-hover:text-red-400">46s</span>
         </button>
 
-        {/* Update Ready Banner */}
-        {updateAvailable && onApplyUpdate && (
-          <button
-            onClick={onApplyUpdate}
-            className="col-span-2 md:col-span-1 w-full flex items-center justify-between px-4 py-2.5 bg-red-950/90 hover:bg-red-900 border border-red-500/80 rounded text-red-100 text-[11px] tracking-wider uppercase font-bold transition-all cursor-pointer"
-          >
-            <span className="flex items-center gap-2">
-              <RefreshCw className="w-3.5 h-3.5 text-red-300" />
-              UPDATE AVAILABLE — RELOAD
-            </span>
-            <span className="text-red-300 font-mono">NEW</span>
-          </button>
+        {/* Check Updates / Update Ready Option */}
+        {(onCheckUpdates || (updateAvailable && onApplyUpdate)) && (
+          <div className="col-span-2 md:col-span-1 space-y-1">
+            {updateAvailable && onApplyUpdate ? (
+              <button
+                onClick={() => {
+                  soundManager.playItemPickup();
+                  onApplyUpdate();
+                }}
+                className="w-full flex items-center justify-between px-4 py-2.5 bg-red-950/90 hover:bg-red-900 border border-red-500/80 rounded text-red-100 text-[11px] tracking-wider uppercase font-bold transition-all cursor-pointer shadow-md"
+              >
+                <span className="flex items-center gap-2">
+                  <RefreshCw className="w-3.5 h-3.5 text-red-300" />
+                  UPDATE AVAILABLE — RELOAD
+                </span>
+                <span className="text-red-300 font-mono">NEW</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  soundManager.playItemPickup();
+                  setUpdateCheckedManually(true);
+                  onCheckUpdates?.();
+                }}
+                disabled={checkingUpdate}
+                className="group w-full flex items-center justify-between px-4 py-2 bg-stone-950/75 hover:bg-stone-900/90 border border-stone-800 hover:border-stone-600 rounded text-stone-300 text-[11px] tracking-widest uppercase transition-all duration-200 cursor-pointer disabled:opacity-70"
+              >
+                <span className="flex items-center gap-2">
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-stone-400 group-hover:text-red-400 transition-colors ${
+                      checkingUpdate ? 'animate-spin text-red-400' : ''
+                    }`}
+                  />
+                  <span>{checkingUpdate ? 'CHECKING UPDATES...' : 'CHECK UPDATES'}</span>
+                </span>
+                <span className="text-[10px] font-mono text-stone-500 group-hover:text-stone-300">
+                  v{GAME_VERSION}
+                </span>
+              </button>
+            )}
+            {(updateCheckedManually || updateAvailable || checkingUpdate) && updateStatusMessage && (
+              <p
+                className={`text-[10px] font-mono px-2 leading-snug ${
+                  updateAvailable
+                    ? 'text-red-300'
+                    : checkingUpdate
+                    ? 'text-amber-300'
+                    : 'text-emerald-400/90'
+                }`}
+              >
+                {updateStatusMessage}
+              </p>
+            )}
+          </div>
         )}
 
         {/* Install App, Like, Rate Us & Website */}

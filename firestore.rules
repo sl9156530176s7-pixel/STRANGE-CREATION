@@ -138,6 +138,107 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidShowcaseLink(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'label', 'subtitle', 'url', 'icon']) &&
+        item.keys().hasOnly(['id', 'label', 'subtitle', 'url', 'icon']) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
+        item.label is string && item.label.size() >= 1 && item.label.size() <= 60 &&
+        item.subtitle is string && item.subtitle.size() <= 100 &&
+        item.url is string && item.url.size() >= 1 && item.url.size() <= 400 &&
+        item.url.matches('^(https?://|/|#).+') &&
+        item.icon is string && item.icon in ['youtube', 'instagram', 'game', 'trailer', 'download', 'github', 'link'];
+    }
+
+    function isValidShowcaseConfig(data) {
+      return data.keys().hasAll([
+          'trailerVideoUrl',
+          'trailerTitle',
+          'trailerCaption',
+          'bioHeading',
+          'bioHandle',
+          'bioTagline',
+          'bioLinks',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'trailerVideoUrl',
+          'trailerTitle',
+          'trailerCaption',
+          'bioHeading',
+          'bioHandle',
+          'bioTagline',
+          'bioLinks',
+          'updatedAt'
+        ]) &&
+        data.trailerVideoUrl is string &&
+        data.trailerVideoUrl.size() <= 400 &&
+        (data.trailerVideoUrl == '' || data.trailerVideoUrl.matches('^(https?://|/).+')) &&
+        data.trailerTitle is string &&
+        data.trailerTitle.size() >= 1 &&
+        data.trailerTitle.size() <= 100 &&
+        data.trailerCaption is string &&
+        data.trailerCaption.size() <= 240 &&
+        data.bioHeading is string &&
+        data.bioHeading.size() >= 1 &&
+        data.bioHeading.size() <= 80 &&
+        data.bioHandle is string &&
+        data.bioHandle.size() >= 1 &&
+        data.bioHandle.size() <= 48 &&
+        data.bioTagline is string &&
+        data.bioTagline.size() <= 200 &&
+        data.bioLinks is list &&
+        data.bioLinks.size() <= 8 &&
+        (data.bioLinks.size() == 0 || isValidShowcaseLink(data.bioLinks[0])) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudioAppItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'id',
+          'name',
+          'category',
+          'tagline',
+          'description',
+          'appUrl',
+          'pwaDownloadUrl',
+          'platformLabel',
+          'featured'
+        ]) &&
+        item.keys().hasOnly([
+          'id',
+          'name',
+          'category',
+          'tagline',
+          'description',
+          'appUrl',
+          'pwaDownloadUrl',
+          'platformLabel',
+          'featured'
+        ]) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 60 &&
+        item.category is string && item.category in ['game', 'ai', 'utility', 'web', 'creative'] &&
+        item.tagline is string && item.tagline.size() <= 100 &&
+        item.description is string && item.description.size() <= 280 &&
+        item.appUrl is string && item.appUrl.size() >= 1 && item.appUrl.size() <= 400 &&
+        item.appUrl.matches('^(https?://|/|#).+') &&
+        item.pwaDownloadUrl is string && item.pwaDownloadUrl.size() <= 400 &&
+        (item.pwaDownloadUrl == '' || item.pwaDownloadUrl.matches('^(https?://|/|#).+')) &&
+        item.platformLabel is string && item.platformLabel.size() <= 60 &&
+        item.featured is bool;
+    }
+
+    function isValidStudioAppsConfig(data) {
+      return data.keys().hasAll(['apps', 'updatedAt']) &&
+        data.keys().hasOnly(['apps', 'updatedAt']) &&
+        data.apps is list &&
+        data.apps.size() <= 12 &&
+        (data.apps.size() == 0 || isValidStudioAppItem(data.apps[0])) &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidLiveDevice(data) {
       return data.keys().hasAll([
           'appId',
@@ -291,21 +392,23 @@ service cloud.firestore {
       allow delete: if isValidId(deviceId) && isAdmin();
     }
 
-    // 7. Site Config Collection (Public single-doc get for non-PII AdSense IDs; Owner-only writes)
+    // 7. Site Config Collection (Public single-doc get for non-PII AdSense, Showcase & Studio Catalog; Owner-only writes)
     match /siteConfig/{configId} {
-      allow get: if isValidId(configId) && configId == 'monetization';
+      allow get: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps'];
       allow list: if false;
       allow create: if isValidId(configId) &&
-        configId == 'monetization' &&
         isAdmin() &&
-        isValidMonetizationConfig(incoming()) &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        ((configId == 'monetization' && isValidMonetizationConfig(incoming())) ||
+         (configId == 'showcase' && isValidShowcaseConfig(incoming())) ||
+         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())));
       allow update: if isValidId(configId) &&
-        configId == 'monetization' &&
         isAdmin() &&
-        isValidMonetizationConfig(incoming()) &&
-        incoming().updatedAt == request.time;
-      allow delete: if isValidId(configId) && configId == 'monetization' && isAdmin();
+        incoming().updatedAt == request.time &&
+        ((configId == 'monetization' && isValidMonetizationConfig(incoming())) ||
+         (configId == 'showcase' && isValidShowcaseConfig(incoming())) ||
+         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())));
+      allow delete: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps'] && isAdmin();
     }
 
     // 8. Public Global Counters (Single non-PII doc with strict bounded atomic deltas)

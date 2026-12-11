@@ -5,9 +5,9 @@ import { HUD } from './components/HUD';
 import { PauseMenu } from './components/PauseMenu';
 import { CinematicEnding } from './components/CinematicEnding';
 import { LandingPage } from './components/LandingPage';
-import { PWAInstallModal } from './components/PWAInstallModal';
+import { PWAInstallModal, PWAInstallTargetApp } from './components/PWAInstallModal';
 import { RateUsModal, loadSavedRating, SavedPlayerRating } from './components/RateUsModal';
-import { OwnerDashboardModal } from './components/OwnerDashboardModal';
+import { OwnerDashboardModal, DashboardTab } from './components/OwnerDashboardModal';
 import { AppSplashLoader } from './components/AppSplashLoader';
 import { GameErrorBoundary } from './components/GameErrorBoundary';
 import { usePWA, detectIsStandalone } from './hooks/usePWA';
@@ -29,6 +29,16 @@ import {
   MonetizationConfig,
   subscribeMonetizationConfig,
 } from './services/monetizationService';
+import {
+  ShowcaseConfig,
+  loadCachedShowcaseConfig,
+  subscribeShowcaseConfig,
+} from './services/showcaseService';
+import {
+  StudioAppsConfig,
+  loadCachedStudioAppsConfig,
+  subscribeStudioAppsConfig,
+} from './services/studioCatalogService';
 import { gameState } from './game/gameState';
 import { soundManager } from './audio/SoundManager';
 import { InteractiveObject } from './game/houseGeometry';
@@ -46,10 +56,12 @@ export default function App() {
   const [currentInteractive, setCurrentInteractive] = useState<InteractiveObject | null>(null);
   const [killEvent, setKillEvent] = useState<{ killer: 'tatya' | 'ghost'; key: number } | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [installTargetApp, setInstallTargetApp] = useState<PWAInstallTargetApp | null>(null);
   const [showRateModal, setShowRateModal] = useState(false);
   const [showOwnerDashboard, setShowOwnerDashboard] = useState<boolean>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('owner') === '1'
   );
+  const [ownerDashboardTab, setOwnerDashboardTab] = useState<DashboardTab>('live');
   const [savedRating, setSavedRating] = useState<SavedPlayerRating | null>(() => loadSavedRating());
   const [hasSave, setHasSave] = useState<boolean>(() => gameState.hasSave());
   const [liked, setLiked] = useState<boolean>(() => getLocalLiked());
@@ -57,6 +69,10 @@ export default function App() {
   const [siteStats, setSiteStats] = useState<SiteStatsRecord>(DEFAULT_SITE_STATS);
   const [monetizationConfig, setMonetizationConfig] = useState<MonetizationConfig>(
     DEFAULT_MONETIZATION_CONFIG
+  );
+  const [showcaseConfig, setShowcaseConfig] = useState<ShowcaseConfig>(() => loadCachedShowcaseConfig());
+  const [studioAppsConfig, setStudioAppsConfig] = useState<StudioAppsConfig>(() =>
+    loadCachedStudioAppsConfig()
   );
 
   const {
@@ -99,16 +115,32 @@ export default function App() {
       ? 'ending'
       : 'menu';
 
-  // Sync owner-controlled Google AdSense settings cleanly while online
+  // Sync owner-controlled Google AdSense & Trailer/Bio settings cleanly while online
   useEffect(() => {
     if (mode !== 'landing' || !isOnline) return;
-    const unsub = subscribeMonetizationConfig(
+    const unsubAds = subscribeMonetizationConfig(
       (cfg) => setMonetizationConfig(cfg),
       () => {
         // Silently retain inactive default if offline or unreachable
       }
     );
-    return () => unsub();
+    const unsubShowcase = subscribeShowcaseConfig(
+      (cfg) => setShowcaseConfig(cfg),
+      () => {
+        // Silently retain cached default if offline or unreachable
+      }
+    );
+    const unsubStudioApps = subscribeStudioAppsConfig(
+      (cfg) => setStudioAppsConfig(cfg),
+      () => {
+        // Silently retain cached default if offline or unreachable
+      }
+    );
+    return () => {
+      unsubAds();
+      unsubShowcase();
+      unsubStudioApps();
+    };
   }, [mode, isOnline]);
 
   // Subscribe to public global likes & gameplay counters cleanly while online
@@ -278,12 +310,18 @@ export default function App() {
   }, []);
 
   const handleInstallClick = useCallback(async () => {
+    setInstallTargetApp(null);
     const result = await promptNativeInstall();
     if (result === 'unavailable') {
       void recordInstallEvent('install_guide_opened');
       setShowInstallModal(true);
     }
   }, [promptNativeInstall]);
+
+  const handleInstallAppTarget = useCallback((target: PWAInstallTargetApp) => {
+    setInstallTargetApp(target);
+    setShowInstallModal(true);
+  }, []);
 
   if (mode === 'landing') {
     return (
@@ -296,6 +334,7 @@ export default function App() {
           onContinueGame={handleContinue}
           hasSave={hasSave}
           onInstallClick={handleInstallClick}
+          onInstallAppTarget={handleInstallAppTarget}
           canPromptInstall={canPromptInstall}
           isInstalled={isInstalled}
           isStandalone={isStandalone}
@@ -311,13 +350,32 @@ export default function App() {
           liked={liked}
           onToggleLike={() => void handleToggleLike()}
           siteStats={siteStats}
-          onOpenOwnerDashboard={() => setShowOwnerDashboard(true)}
+          onOpenOwnerDashboard={() => {
+            setOwnerDashboardTab('live');
+            setShowOwnerDashboard(true);
+          }}
+          onOpenTrailerBioEditor={() => {
+            setOwnerDashboardTab('showcase');
+            setShowOwnerDashboard(true);
+          }}
+          onOpenAddAppForm={() => {
+            setOwnerDashboardTab('apps');
+            setShowOwnerDashboard(true);
+          }}
           monetizationConfig={monetizationConfig}
+          showcaseConfig={showcaseConfig}
+          studioApps={studioAppsConfig.apps}
         />
         <PWAInstallModal
           open={showInstallModal}
           isIOS={isIOS}
-          onClose={() => setShowInstallModal(false)}
+          canPromptInstall={canPromptInstall}
+          onTriggerNativeInstall={() => void handleInstallClick()}
+          targetApp={installTargetApp}
+          onClose={() => {
+            setShowInstallModal(false);
+            setInstallTargetApp(null);
+          }}
         />
         <RateUsModal
           open={showRateModal}
@@ -326,6 +384,7 @@ export default function App() {
         />
         <OwnerDashboardModal
           open={showOwnerDashboard}
+          initialTab={ownerDashboardTab}
           onClose={() => setShowOwnerDashboard(false)}
         />
       </>
@@ -370,6 +429,9 @@ export default function App() {
             totalLikes={siteStats.totalLikes}
             onToggleLike={() => void handleToggleLike()}
             updateAvailable={updateAvailable}
+            checkingUpdate={checkingUpdate}
+            updateStatusMessage={updateStatusMessage}
+            onCheckUpdates={() => void checkForUpdates(false)}
             onApplyUpdate={applyUpdate}
           />
         )}

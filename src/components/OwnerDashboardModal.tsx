@@ -26,6 +26,10 @@ import {
   Gamepad2,
   Trophy,
   FileSpreadsheet,
+  Film,
+  Link2,
+  Plus,
+  Layers,
 } from 'lucide-react';
 import { auth, googleProvider, OWNER_EMAIL } from '../firebase';
 import {
@@ -52,6 +56,26 @@ import {
   isValidAdSlotId,
   buildAdsTxtContent,
 } from '../services/monetizationService';
+import {
+  BioLinkIcon,
+  BioLinkItem,
+  DEFAULT_SHOWCASE_CONFIG,
+  ShowcaseConfig,
+  loadCachedShowcaseConfig,
+  parseTrailerVideoUrl,
+  saveShowcaseConfig,
+  subscribeShowcaseConfig,
+} from '../services/showcaseService';
+import {
+  DEFAULT_STUDIO_APPS,
+  StudioAppCategory,
+  StudioAppItem,
+  formatCategoryLabel,
+  guessAppNameFromUrl,
+  loadCachedStudioAppsConfig,
+  saveStudioAppsConfig,
+  subscribeStudioAppsConfig,
+} from '../services/studioCatalogService';
 
 const OWNER_PASSCODE_SHA256 = 'e5f0b505e016aa4870718754048ae3d5be0305b7b595a14cebf7e633d0c08062';
 const OWNER_UNLOCK_SESSION_KEY = 'kalapur_owner_unlocked_v2';
@@ -79,6 +103,7 @@ async function verifyOwnerPassword(candidate: string): Promise<boolean> {
 interface OwnerDashboardModalProps {
   open: boolean;
   onClose: () => void;
+  initialTab?: DashboardTab;
 }
 
 class DashboardErrorBoundary extends React.Component<
@@ -237,11 +262,14 @@ function PlatformBadge({ platform }: { platform: DevicePlatform }) {
   );
 }
 
-type DashboardTab = 'live' | 'downloads' | 'likesRatings' | 'monetization';
+export type DashboardTab = 'live' | 'downloads' | 'likesRatings' | 'monetization' | 'showcase' | 'apps';
 type DeviceFilterMode = 'all' | 'online' | 'installed' | 'liked' | 'playing';
 type DownloaderViewMode = 'unique' | 'events';
 
-const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: DashboardTab }> = ({
+  onClose,
+  initialTab = 'live',
+}) => {
   const [passcodeUnlocked, setPasscodeUnlocked] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem(OWNER_UNLOCK_SESSION_KEY) === '1';
@@ -269,7 +297,10 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
   const [syncingCounters, setSyncingCounters] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>('live');
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [deviceFilter, setDeviceFilter] = useState<DeviceFilterMode>('all');
   const [downloaderView, setDownloaderView] = useState<DownloaderViewMode>('unique');
   const [platformFilter, setPlatformFilter] = useState<'all' | DevicePlatform>('all');
@@ -287,6 +318,31 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
   const [adsSaveMessage, setAdsSaveMessage] = useState<string | null>(null);
   const [adsSaveError, setAdsSaveError] = useState<string | null>(null);
   const [copiedAdsTxt, setCopiedAdsTxt] = useState(false);
+
+  const [showcaseInitial] = useState<ShowcaseConfig>(() => loadCachedShowcaseConfig());
+  const [trailerUrlDraft, setTrailerUrlDraft] = useState(showcaseInitial.trailerVideoUrl);
+  const [trailerTitleDraft, setTrailerTitleDraft] = useState(showcaseInitial.trailerTitle);
+  const [trailerCaptionDraft, setTrailerCaptionDraft] = useState(showcaseInitial.trailerCaption);
+  const [bioHeadingDraft, setBioHeadingDraft] = useState(showcaseInitial.bioHeading);
+  const [bioHandleDraft, setBioHandleDraft] = useState(showcaseInitial.bioHandle);
+  const [bioTaglineDraft, setBioTaglineDraft] = useState(showcaseInitial.bioTagline);
+  const [bioLinksDraft, setBioLinksDraft] = useState<BioLinkItem[]>(showcaseInitial.bioLinks);
+  const [savingShowcase, setSavingShowcase] = useState(false);
+  const [showcaseSaveMsg, setShowcaseSaveMsg] = useState<string | null>(null);
+  const [showcaseSaveErr, setShowcaseSaveErr] = useState<string | null>(null);
+
+  const [studioAppsInitial] = useState(() => loadCachedStudioAppsConfig());
+  const [studioAppsDraft, setStudioAppsDraft] = useState<StudioAppItem[]>(studioAppsInitial.apps);
+  const [newAppUrl, setNewAppUrl] = useState('');
+  const [newAppName, setNewAppName] = useState('');
+  const [newAppCategory, setNewAppCategory] = useState<StudioAppCategory>('web');
+  const [newAppTagline, setNewAppTagline] = useState('');
+  const [newAppDescription, setNewAppDescription] = useState('');
+  const [newAppPwaUrl, setNewAppPwaUrl] = useState('');
+  const [newAppPlatform, setNewAppPlatform] = useState('Web, Android, iOS & PC');
+  const [savingApps, setSavingApps] = useState(false);
+  const [appsSaveMsg, setAppsSaveMsg] = useState<string | null>(null);
+  const [appsSaveErr, setAppsSaveErr] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -370,12 +426,38 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
       }
     );
 
+    const unsubShowcase = subscribeShowcaseConfig(
+      (cfg) => {
+        setTrailerUrlDraft(cfg.trailerVideoUrl);
+        setTrailerTitleDraft(cfg.trailerTitle);
+        setTrailerCaptionDraft(cfg.trailerCaption);
+        setBioHeadingDraft(cfg.bioHeading);
+        setBioHandleDraft(cfg.bioHandle);
+        setBioTaglineDraft(cfg.bioTagline);
+        setBioLinksDraft(cfg.bioLinks);
+      },
+      (err) => {
+        setShowcaseSaveErr(err.message);
+      }
+    );
+
+    const unsubStudioApps = subscribeStudioAppsConfig(
+      (cfg) => {
+        setStudioAppsDraft(cfg.apps);
+      },
+      (err) => {
+        setAppsSaveErr(err.message);
+      }
+    );
+
     return () => {
       unsubLive();
       unsubDownloads();
       unsubRatings();
       unsubSiteStats();
       unsubMonetization();
+      unsubShowcase();
+      unsubStudioApps();
     };
   }, [isVerifiedOwner]);
 
@@ -455,6 +537,100 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
       setDataError(err instanceof Error ? err.message : 'Failed to sync counters.');
     } finally {
       setSyncingCounters(false);
+    }
+  };
+
+  const handleSaveShowcase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingShowcase(true);
+    setShowcaseSaveMsg(null);
+    setShowcaseSaveErr(null);
+    try {
+      await saveShowcaseConfig({
+        trailerVideoUrl: trailerUrlDraft,
+        trailerTitle: trailerTitleDraft,
+        trailerCaption: trailerCaptionDraft,
+        bioHeading: bioHeadingDraft,
+        bioHandle: bioHandleDraft,
+        bioTagline: bioTaglineDraft,
+        bioLinks: bioLinksDraft,
+      });
+      setShowcaseSaveMsg('Trailer & Link in Bio published to all website visitors!');
+      window.setTimeout(() => setShowcaseSaveMsg(null), 4000);
+    } catch (err) {
+      setShowcaseSaveErr(err instanceof Error ? err.message : 'Failed to save Trailer & Link in Bio.');
+    } finally {
+      setSavingShowcase(false);
+    }
+  };
+
+  const handleAddAndPublishStudioApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppsSaveMsg(null);
+    setAppsSaveErr(null);
+
+    const cleanUrl = newAppUrl.trim();
+    const cleanName = newAppName.trim() || guessAppNameFromUrl(cleanUrl);
+    if (!cleanUrl) {
+      setAppsSaveErr('Paste your app link first (https://...).');
+      return;
+    }
+    if (!cleanName) {
+      setAppsSaveErr('Enter an app name.');
+      return;
+    }
+    if (studioAppsDraft.length >= 12) {
+      setAppsSaveErr('Maximum of 12 studio apps reached. Remove an old entry first.');
+      return;
+    }
+
+    const nextApp: StudioAppItem = {
+      id: `app_${Date.now().toString(36)}`,
+      name: cleanName.slice(0, 60),
+      category: newAppCategory,
+      tagline: (newAppTagline.trim() || `${formatCategoryLabel(newAppCategory)} by Strange Creation`).slice(0, 100),
+      description: (
+        newAppDescription.trim() ||
+        `Built by Strange Creation. Open directly in your browser or install as a PWA across mobile and desktop.`
+      ).slice(0, 280),
+      appUrl: cleanUrl.slice(0, 400),
+      pwaDownloadUrl: (newAppPwaUrl.trim() || cleanUrl).slice(0, 400),
+      platformLabel: (newAppPlatform.trim() || 'Web, Android, iOS & PC').slice(0, 60),
+      featured: false,
+    };
+
+    const nextList = [...studioAppsDraft, nextApp];
+    setSavingApps(true);
+    try {
+      await saveStudioAppsConfig(nextList);
+      setStudioAppsDraft(nextList);
+      setNewAppUrl('');
+      setNewAppName('');
+      setNewAppTagline('');
+      setNewAppDescription('');
+      setNewAppPwaUrl('');
+      setAppsSaveMsg(`"${nextApp.name}" added and published to Strange Creation website!`);
+      window.setTimeout(() => setAppsSaveMsg(null), 4000);
+    } catch (err) {
+      setAppsSaveErr(err instanceof Error ? err.message : 'Failed to publish app.');
+    } finally {
+      setSavingApps(false);
+    }
+  };
+
+  const handleSaveAppsOrderOrDelete = async (nextList: StudioAppItem[], notice: string) => {
+    setSavingApps(true);
+    setAppsSaveMsg(null);
+    setAppsSaveErr(null);
+    try {
+      await saveStudioAppsConfig(nextList);
+      setStudioAppsDraft(nextList);
+      setAppsSaveMsg(notice);
+      window.setTimeout(() => setAppsSaveMsg(null), 3500);
+    } catch (err) {
+      setAppsSaveErr(err instanceof Error ? err.message : 'Failed to update catalog.');
+    } finally {
+      setSavingApps(false);
     }
   };
 
@@ -1113,9 +1289,33 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
                   <DollarSign className="w-3.5 h-3.5" />
                   <span>Ads &amp; Earnings</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('showcase')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                    activeTab === 'showcase'
+                      ? 'bg-red-700 border-red-500 text-white'
+                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" />
+                  <span>Trailer &amp; Bio</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('apps')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                    activeTab === 'apps'
+                      ? 'bg-sky-600 border-sky-400 text-slate-950'
+                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Apps &amp; PWA ({studioAppsDraft.length})</span>
+                </button>
               </div>
 
-              {activeTab !== 'monetization' && (
+              {activeTab !== 'monetization' && activeTab !== 'showcase' && activeTab !== 'apps' && (
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1335,6 +1535,475 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
                       <pre className="p-2.5 rounded-lg bg-black border border-stone-800 text-[11px] font-mono text-stone-300 overflow-x-auto">
                         {adsTxtContent}
                       </pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : activeTab === 'showcase' ? (
+              <form onSubmit={(e) => void handleSaveShowcase(e)} className="space-y-5">
+                {showcaseSaveErr && (
+                  <div className="p-3 rounded-lg border border-red-700/70 bg-red-950/50 text-xs text-red-200">
+                    {showcaseSaveErr}
+                  </div>
+                )}
+                {showcaseSaveMsg && (
+                  <div className="p-3 rounded-lg border border-emerald-700/70 bg-emerald-950/50 text-xs text-emerald-200">
+                    {showcaseSaveMsg}
+                  </div>
+                )}
+
+                <div className="grid lg:grid-cols-12 gap-5">
+                  {/* Trailer Video Settings */}
+                  <div className="lg:col-span-5 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4">
+                    <div className="border-b border-stone-800 pb-3">
+                      <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
+                        <Film className="w-4 h-4 text-red-400" />
+                        <span>Website Official Trailer Video</span>
+                      </h3>
+                      <p className="text-xs text-stone-400 mt-0.5">
+                        Paste a YouTube link, YouTube Shorts link, or direct .mp4 video URL (leave blank to use built-in animated trailer).
+                      </p>
+                    </div>
+
+                    <div className="space-y-3 text-xs">
+                      <label className="block space-y-1.5">
+                        <span className="text-stone-300 font-medium">
+                          Trailer Video URL (YouTube / MP4)
+                        </span>
+                        <input
+                          type="text"
+                          value={trailerUrlDraft}
+                          onChange={(e) => setTrailerUrlDraft(e.target.value)}
+                          placeholder="https://www.youtube.com/watch?v=... or https://.../trailer.mp4"
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                        />
+                        <span className="block text-[11px] font-mono text-stone-500">
+                          Detected Mode:{' '}
+                          <strong className="text-stone-300 uppercase">
+                            {parseTrailerVideoUrl(trailerUrlDraft).type === 'youtube'
+                              ? 'YouTube Video Embed'
+                              : parseTrailerVideoUrl(trailerUrlDraft).type === 'video'
+                              ? 'Direct MP4/WebM Video'
+                              : 'Built-In Animated Trailer'}
+                          </strong>
+                        </span>
+                      </label>
+
+                      <label className="block space-y-1.5">
+                        <span className="text-stone-300 font-medium">Trailer Section Heading</span>
+                        <input
+                          type="text"
+                          value={trailerTitleDraft}
+                          onChange={(e) => setTrailerTitleDraft(e.target.value)}
+                          maxLength={100}
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block space-y-1.5">
+                        <span className="text-stone-300 font-medium">Trailer Description</span>
+                        <textarea
+                          rows={3}
+                          value={trailerCaptionDraft}
+                          onChange={(e) => setTrailerCaptionDraft(e.target.value)}
+                          maxLength={240}
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* End-of-Page Link in Bio Customizer */}
+                  <div className="lg:col-span-7 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
+                      <div>
+                        <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
+                          <Link2 className="w-4 h-4 text-red-400" />
+                          <span>End-of-Page Link in Bio</span>
+                        </h3>
+                        <p className="text-xs text-stone-400 mt-0.5">
+                          Shown at the bottom of your website &amp; linked at the end of your trailer video.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (bioLinksDraft.length >= 8) return;
+                          setBioLinksDraft((prev) => [
+                            ...prev,
+                            {
+                              id: `custom_${Date.now().toString(36)}`,
+                              label: 'New Social / Link',
+                              subtitle: 'Follow Strange Creation',
+                              url: 'https://youtube.com',
+                              icon: 'link',
+                            },
+                          ]);
+                        }}
+                        disabled={bioLinksDraft.length >= 8}
+                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-red-400" />
+                        <span>Add Link ({bioLinksDraft.length}/8)</span>
+                      </button>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                      <label className="block space-y-1">
+                        <span className="text-stone-300 font-medium">Bio Card Title</span>
+                        <input
+                          type="text"
+                          value={bioHeadingDraft}
+                          onChange={(e) => setBioHeadingDraft(e.target.value)}
+                          maxLength={80}
+                          className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-stone-300 font-medium">Creator Handle</span>
+                        <input
+                          type="text"
+                          value={bioHandleDraft}
+                          onChange={(e) => setBioHandleDraft(e.target.value)}
+                          maxLength={48}
+                          className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono focus:border-red-500 focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-stone-300 font-medium">Short Bio Tagline</span>
+                      <input
+                        type="text"
+                        value={bioTaglineDraft}
+                        onChange={(e) => setBioTaglineDraft(e.target.value)}
+                        maxLength={200}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                      />
+                    </label>
+
+                    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                      {bioLinksDraft.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="p-3 rounded-lg border border-stone-800 bg-black/60 space-y-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] text-stone-400">
+                              Link #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={item.icon}
+                                onChange={(e) => {
+                                  const icon = e.target.value as BioLinkIcon;
+                                  setBioLinksDraft((prev) =>
+                                    prev.map((row, rIdx) => (rIdx === idx ? { ...row, icon } : row))
+                                  );
+                                }}
+                                className="px-2 py-1 rounded border border-stone-800 bg-stone-950 text-stone-200 text-[11px]"
+                              >
+                                <option value="game">Game</option>
+                                <option value="download">Download</option>
+                                <option value="trailer">Trailer</option>
+                                <option value="youtube">YouTube</option>
+                                <option value="instagram">Instagram</option>
+                                <option value="github">GitHub</option>
+                                <option value="link">Web Link</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBioLinksDraft((prev) => prev.filter((_, rIdx) => rIdx !== idx))
+                                }
+                                className="p-1 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer"
+                                title="Remove link"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={item.label}
+                              onChange={(e) => {
+                                const label = e.target.value;
+                                setBioLinksDraft((prev) =>
+                                  prev.map((row, rIdx) => (rIdx === idx ? { ...row, label } : row))
+                                );
+                              }}
+                              placeholder="Button Title"
+                              maxLength={60}
+                              className="px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-100"
+                            />
+                            <input
+                              type="text"
+                              value={item.subtitle}
+                              onChange={(e) => {
+                                const subtitle = e.target.value;
+                                setBioLinksDraft((prev) =>
+                                  prev.map((row, rIdx) => (rIdx === idx ? { ...row, subtitle } : row))
+                                );
+                              }}
+                              placeholder="Short subtitle"
+                              maxLength={100}
+                              className="px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-300"
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            value={item.url}
+                            onChange={(e) => {
+                              const url = e.target.value;
+                              setBioLinksDraft((prev) =>
+                                prev.map((row, rIdx) => (rIdx === idx ? { ...row, url } : row))
+                              );
+                            }}
+                            placeholder="https://... or #play-game / #install-app / #trailer"
+                            maxLength={400}
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-200 font-mono text-[11px]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrailerUrlDraft(DEFAULT_SHOWCASE_CONFIG.trailerVideoUrl);
+                          setTrailerTitleDraft(DEFAULT_SHOWCASE_CONFIG.trailerTitle);
+                          setTrailerCaptionDraft(DEFAULT_SHOWCASE_CONFIG.trailerCaption);
+                          setBioHeadingDraft(DEFAULT_SHOWCASE_CONFIG.bioHeading);
+                          setBioHandleDraft(DEFAULT_SHOWCASE_CONFIG.bioHandle);
+                          setBioTaglineDraft(DEFAULT_SHOWCASE_CONFIG.bioTagline);
+                          setBioLinksDraft(DEFAULT_SHOWCASE_CONFIG.bioLinks);
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs cursor-pointer"
+                      >
+                        Reset Defaults
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingShowcase}
+                        className="px-5 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                      >
+                        {savingShowcase ? 'Publishing...' : 'Save Trailer & Bio'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            ) : activeTab === 'apps' ? (
+              <div className="space-y-5">
+                {appsSaveErr && (
+                  <div className="p-3 rounded-lg border border-red-700/70 bg-red-950/50 text-xs text-red-200">
+                    {appsSaveErr}
+                  </div>
+                )}
+                {appsSaveMsg && (
+                  <div className="p-3 rounded-lg border border-emerald-700/70 bg-emerald-950/50 text-xs text-emerald-200">
+                    {appsSaveMsg}
+                  </div>
+                )}
+
+                <div className="grid lg:grid-cols-12 gap-5">
+                  {/* Add App & PWA Download Link Form */}
+                  <form
+                    onSubmit={(e) => void handleAddAndPublishStudioApp(e)}
+                    className="lg:col-span-6 rounded-xl border border-stone-800 bg-stone-950/80 p-5 space-y-4"
+                  >
+                    <div className="border-b border-stone-800 pb-3">
+                      <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-sky-400" />
+                        <span>Add App &amp; PWA Download Link</span>
+                      </h3>
+                      <p className="text-xs text-stone-400 mt-0.5">
+                        Paste any Strange Creation project link (AI, Game, Utility, Web App) to publish it to the main website with Open + PWA Install actions.
+                      </p>
+                    </div>
+
+                    <div className="space-y-3 text-xs">
+                      <label className="block space-y-1">
+                        <span className="text-stone-300 font-medium">Project / App Link (URL) *</span>
+                        <input
+                          type="url"
+                          value={newAppUrl}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNewAppUrl(val);
+                            if (!newAppName.trim()) {
+                              const guessed = guessAppNameFromUrl(val);
+                              if (guessed) setNewAppName(guessed);
+                            }
+                          }}
+                          placeholder="https://sl9156530176s7-pixel.github.io/my-app/"
+                          required
+                          maxLength={400}
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-stone-300 font-medium">App Name *</span>
+                          <input
+                            type="text"
+                            value={newAppName}
+                            onChange={(e) => setNewAppName(e.target.value)}
+                            placeholder="e.g. STRANGE 11"
+                            required
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="text-stone-300 font-medium">App Category *</span>
+                          <select
+                            value={newAppCategory}
+                            onChange={(e) => setNewAppCategory(e.target.value as StudioAppCategory)}
+                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-sky-500 focus:outline-none cursor-pointer"
+                          >
+                            <option value="ai">AI Assistant</option>
+                            <option value="game">3D / Web Game</option>
+                            <option value="web">Web App</option>
+                            <option value="utility">Utility &amp; Tool</option>
+                            <option value="creative">Creative Studio</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-stone-300 font-medium">Short Tagline</span>
+                          <input
+                            type="text"
+                            value={newAppTagline}
+                            onChange={(e) => setNewAppTagline(e.target.value)}
+                            placeholder="e.g. Smart Daily Companion"
+                            maxLength={100}
+                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="text-stone-300 font-medium">Platforms</span>
+                          <input
+                            type="text"
+                            value={newAppPlatform}
+                            onChange={(e) => setNewAppPlatform(e.target.value)}
+                            placeholder="Web, Android, iOS & PC"
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1">
+                        <span className="text-stone-300 font-medium">
+                          PWA / Download Link (Optional — defaults to App Link)
+                        </span>
+                        <input
+                          type="text"
+                          value={newAppPwaUrl}
+                          onChange={(e) => setNewAppPwaUrl(e.target.value)}
+                          placeholder="Leave blank to install App Link as PWA, or paste custom download link"
+                          maxLength={400}
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-stone-300 font-medium">Description</span>
+                        <textarea
+                          rows={2}
+                          value={newAppDescription}
+                          onChange={(e) => setNewAppDescription(e.target.value)}
+                          placeholder="What does this app do?"
+                          maxLength={280}
+                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingApps}
+                        className="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                      >
+                        {savingApps ? 'Publishing...' : 'Add App & Publish'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Published Apps List */}
+                  <div className="lg:col-span-6 rounded-xl border border-stone-800 bg-stone-950/80 p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+                      <div>
+                        <h3 className="text-base font-serif font-bold text-white">
+                          Published Studio Catalog ({studioAppsDraft.length}/12)
+                        </h3>
+                        <p className="text-xs text-stone-400">
+                          Shown live on the Strange Creation homepage.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingApps}
+                        onClick={() =>
+                          void handleSaveAppsOrderOrDelete(
+                            DEFAULT_STUDIO_APPS,
+                            'Studio catalog reset to default releases.'
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        Reset Defaults
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                      {studioAppsDraft.map((app) => (
+                        <div
+                          key={app.id}
+                          className="p-3.5 rounded-lg border border-stone-800 bg-black/60 flex items-start justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-serif font-bold text-sm text-white">
+                                {app.name}
+                              </span>
+                              <span className="font-mono text-[11px] text-sky-400">
+                                {formatCategoryLabel(app.category)}
+                              </span>
+                            </div>
+                            {app.tagline && (
+                              <div className="text-stone-300">{app.tagline}</div>
+                            )}
+                            <div className="font-mono text-[11px] text-stone-500 truncate">
+                              {app.appUrl}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingApps || studioAppsDraft.length <= 1}
+                            onClick={() =>
+                              void handleSaveAppsOrderOrDelete(
+                                studioAppsDraft.filter((row) => row.id !== app.id),
+                                `Removed "${app.name}" from catalog.`
+                              )
+                            }
+                            className="p-1.5 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer disabled:opacity-35 shrink-0"
+                            title="Remove app from catalog"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -1764,7 +2433,11 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
   );
 };
 
-export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({ open, onClose }) => {
+export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
+  open,
+  onClose,
+  initialTab = 'live',
+}) => {
   if (!open) return null;
 
   return (
@@ -1775,7 +2448,7 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({ open, 
       aria-label="Strange Creation Owner Dashboard"
     >
       <DashboardErrorBoundary>
-        <OwnerDashboardContent onClose={onClose} />
+        <OwnerDashboardContent onClose={onClose} initialTab={initialTab} />
       </DashboardErrorBoundary>
     </div>
   );

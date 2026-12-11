@@ -93,7 +93,7 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "revision": "5ee6d2402b0a0c5fd0e14d09e1a5ec20"
   }, {
     "url": "index.html",
-    "revision": "ab4d409df97f6719a2fd6d28fcd5cd97"
+    "revision": "540d213661faf3984a94ecc20b08b5a2"
   }, {
     "url": "favicon.svg",
     "revision": "d8334d4ff07ed925f40135fc3ffcc00c"
@@ -152,16 +152,22 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "url": "assets/vendor-three-B1xOUSJ0.js",
     "revision": null
   }, {
+    "url": "assets/strange_creation_logo_1797007513575-D3fJB0be.jpg",
+    "revision": null
+  }, {
+    "url": "assets/strange_creation_hero_banner_1797007514140-DAs2aDLv.jpg",
+    "revision": null
+  }, {
     "url": "assets/kalapur_official_logo_1793628694332-B4d8jVKw.jpg",
     "revision": null
   }, {
-    "url": "assets/index-CiuRJZWJ.js",
+    "url": "assets/index-zmvCvRRW.css",
     "revision": null
   }, {
-    "url": "assets/index-COjRDcU5.css",
+    "url": "assets/index-DhLPltR0.js",
     "revision": null
   }, {
-    "url": "assets/GameCanvas-Bu6aRzpQ.js",
+    "url": "assets/GameCanvas-BYg1N4zk.js",
     "revision": null
   }, {
     "url": "assets/aistudio/image_62e2902e.png",
