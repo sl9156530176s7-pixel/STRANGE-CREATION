@@ -17,7 +17,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({ onComplete }) =>
   useEffect(() => {
     soundManager.init();
     soundManager.setRainIntensity(0.85);
-    soundManager.startSongTrack();
+    soundManager.setSongEnabled(gameState.settings.songEnabled);
 
     // Crisp, lag-free Master Cinematic Intro (Total ~24 seconds, 60 FPS GPU-composited scenes)
     setSubtitles('The night of the solar eclipse... 14th October 1924.');
@@ -96,6 +96,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({ onComplete }) =>
         <button
           onClick={() => {
             const next = soundManager.toggleSong();
+            gameState.saveSettings({ songEnabled: next });
             setIsSongOn(next);
           }}
           className={`flex items-center gap-2 px-3.5 py-2 rounded text-xs tracking-wider uppercase font-mono transition-colors duration-200 cursor-pointer border ${

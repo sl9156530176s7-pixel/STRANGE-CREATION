@@ -50,8 +50,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     soundManager.init();
     soundManager.setMusicMood('menu');
     soundManager.setRainIntensity(0.5);
-    // Play authentic Count the Doors horror song
-    soundManager.startSongTrack();
+    // Sync authentic Count the Doors horror song with saved preference
+    soundManager.setSongEnabled(gameState.settings.songEnabled);
     setHasSave(gameState.hasSave());
 
     const unsub = gameState.subscribe(() => {
@@ -77,11 +77,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     }
 
     if (key === 'songEnabled') {
-      if (value) {
-        soundManager.startSongTrack();
-      } else {
-        soundManager.stopSongTrack();
-      }
+      soundManager.setSongEnabled(Boolean(value));
     }
   };
 
@@ -153,10 +149,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* Dedicated On-Screen Song On/Off Button */}
           <button
-            onClick={() => {
-              const next = soundManager.toggleSong();
-              setSettings((prev) => ({ ...prev, songEnabled: next }));
-            }}
+            onClick={() => handleSettingChange('songEnabled', !settings.songEnabled)}
             className={`flex items-center gap-2 px-3.5 py-2.5 rounded text-xs tracking-wider uppercase font-mono transition-all duration-300 backdrop-blur-sm cursor-pointer border shadow-xl ${
               settings.songEnabled
                 ? 'bg-amber-950/90 hover:bg-amber-900 border-amber-500/80 text-amber-200 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
@@ -175,7 +168,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               Soham Dnyaneshwar Lokhande
             </span>
             <a
-              href="https://youtube.com"
+              href="https://www.youtube.com/@MRSTRANGE1229"
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300 font-mono tracking-wider mt-1 cursor-pointer"
@@ -311,7 +304,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           className="col-span-2 md:col-span-1 group w-full flex items-center justify-between px-4 py-2 bg-transparent hover:bg-stone-900/40 border border-stone-800/40 hover:border-stone-700/60 rounded text-stone-400 text-[11px] tracking-widest uppercase transition-all duration-200 cursor-pointer"
         >
           <span>REPLAY INTRO SCENE</span>
-          <span className="text-stone-600 group-hover:text-red-400">46s</span>
+          <span className="text-stone-600 group-hover:text-red-400">24s</span>
         </button>
 
         {/* Check Updates / Update Ready Option */}

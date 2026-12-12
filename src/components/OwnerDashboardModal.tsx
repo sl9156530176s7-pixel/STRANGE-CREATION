@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   ShieldCheck,
@@ -30,6 +30,12 @@ import {
   Link2,
   Plus,
   Layers,
+  Pencil,
+  Upload,
+  ArrowUp,
+  ArrowDown,
+  Megaphone,
+  Mail,
 } from 'lucide-react';
 import { auth, googleProvider, OWNER_EMAIL } from '../firebase';
 import {
@@ -70,12 +76,26 @@ import {
   DEFAULT_STUDIO_APPS,
   StudioAppCategory,
   StudioAppItem,
+  StudioAppStatus,
+  compressImageFileToDataUrl,
   formatCategoryLabel,
+  formatStatusLabel,
   guessAppNameFromUrl,
   loadCachedStudioAppsConfig,
   saveStudioAppsConfig,
   subscribeStudioAppsConfig,
 } from '../services/studioCatalogService';
+import {
+  AnnouncementItem,
+  ContactMessageRecord,
+  NewsletterSubscriberRecord,
+  deleteCommunityDoc,
+  loadCachedAnnouncementsConfig,
+  saveAnnouncementsConfig,
+  subscribeAnnouncementsConfig,
+  subscribeOwnerContactMessages,
+  subscribeOwnerNewsletterSubscribers,
+} from '../services/communityService';
 
 const OWNER_PASSCODE_SHA256 = 'e5f0b505e016aa4870718754048ae3d5be0305b7b595a14cebf7e633d0c08062';
 const OWNER_UNLOCK_SESSION_KEY = 'kalapur_owner_unlocked_v2';
@@ -122,10 +142,10 @@ class DashboardErrorBoundary extends React.Component<
   render() {
     if (this.state.errorMessage) {
       return (
-        <div className="p-6 text-center space-y-3 text-stone-200">
+        <div className="p-6 text-center space-y-3 text-slate-200">
           <AlertTriangle className="w-10 h-10 text-red-400 mx-auto" />
-          <h3 className="font-serif font-bold text-lg text-white">Dashboard Data Error</h3>
-          <p className="text-xs text-stone-400 break-words max-w-md mx-auto">
+          <h3 className="font-display font-bold text-lg text-white">Dashboard Data Error</h3>
+          <p className="text-xs text-slate-400 break-words max-w-md mx-auto">
             {this.state.errorMessage}
           </p>
         </div>
@@ -200,7 +220,7 @@ function formatFirebaseAuthError(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err) {
     const code = String((err as { code?: string }).code ?? '');
     if (code === 'auth/popup-blocked') {
-      return 'Sign-in popup was blocked by your browser. Allow popups for this site and click Sign In again.';
+      return 'Sign-in popup was blocked by your browser. Click "Sign In with Google (Owner)" below to open Google verification.';
     }
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       return 'Google Sign-In popup was closed before finishing. Click Sign In to try again.';
@@ -255,20 +275,29 @@ function PlatformBadge({ platform }: { platform: DevicePlatform }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-stone-300 text-[11px] font-mono">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 text-[11px] font-mono">
       <Monitor className="w-3 h-3" />
       {platform === 'desktop' ? 'Desktop' : 'Other'}
     </span>
   );
 }
 
-export type DashboardTab = 'live' | 'downloads' | 'likesRatings' | 'monetization' | 'showcase' | 'apps';
+export type DashboardTab =
+  | 'downloads'
+  | 'live'
+  | 'apps'
+  | 'announcements'
+  | 'community'
+  | 'likesRatings'
+  | 'showcase'
+  | 'monetization';
+
 type DeviceFilterMode = 'all' | 'online' | 'installed' | 'liked' | 'playing';
 type DownloaderViewMode = 'unique' | 'events';
 
 const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: DashboardTab }> = ({
   onClose,
-  initialTab = 'live',
+  initialTab = 'downloads',
 }) => {
   const [passcodeUnlocked, setPasscodeUnlocked] = useState<boolean>(() => {
     try {
@@ -291,6 +320,8 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
   const [downloads, setDownloads] = useState<DownloadEventRecord[]>([]);
   const [ratings, setRatings] = useState<PlayerRatingRecord[]>([]);
   const [siteStats, setSiteStats] = useState<SiteStatsRecord>(DEFAULT_SITE_STATS);
+  const [newsletterRows, setNewsletterRows] = useState<NewsletterSubscriberRecord[]>([]);
+  const [contactRows, setContactRows] = useState<ContactMessageRecord[]>([]);
   const [dataError, setDataError] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -301,6 +332,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
   const [deviceFilter, setDeviceFilter] = useState<DeviceFilterMode>('all');
   const [downloaderView, setDownloaderView] = useState<DownloaderViewMode>('unique');
   const [platformFilter, setPlatformFilter] = useState<'all' | DevicePlatform>('all');
@@ -331,18 +363,42 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
   const [showcaseSaveMsg, setShowcaseSaveMsg] = useState<string | null>(null);
   const [showcaseSaveErr, setShowcaseSaveErr] = useState<string | null>(null);
 
+  // Full Studio Projects CRUD State
   const [studioAppsInitial] = useState(() => loadCachedStudioAppsConfig());
   const [studioAppsDraft, setStudioAppsDraft] = useState<StudioAppItem[]>(studioAppsInitial.apps);
-  const [newAppUrl, setNewAppUrl] = useState('');
-  const [newAppName, setNewAppName] = useState('');
-  const [newAppCategory, setNewAppCategory] = useState<StudioAppCategory>('web');
-  const [newAppTagline, setNewAppTagline] = useState('');
-  const [newAppDescription, setNewAppDescription] = useState('');
-  const [newAppPwaUrl, setNewAppPwaUrl] = useState('');
-  const [newAppPlatform, setNewAppPlatform] = useState('Web, Android, iOS & PC');
+  const [editingAppId, setEditingAppId] = useState<string | null>(null);
+  const [appUrlDraft, setAppUrlDraft] = useState('');
+  const [appNameDraft, setAppNameDraft] = useState('');
+  const [appCategoryDraft, setAppCategoryDraft] = useState<StudioAppCategory>('web');
+  const [appCategoryLabelDraft, setAppCategoryLabelDraft] = useState('');
+  const [appStatusDraft, setAppStatusDraft] = useState<StudioAppStatus>('published');
+  const [appDeveloperDraft, setAppDeveloperDraft] = useState('STRANGE CREATION');
+  const [appFounderDraft, setAppFounderDraft] = useState('Soham Dnyaneshwar Lokhande');
+  const [appTaglineDraft, setAppTaglineDraft] = useState('');
+  const [appDescriptionDraft, setAppDescriptionDraft] = useState('');
+  const [appPwaUrlDraft, setAppPwaUrlDraft] = useState('');
+  const [appPlatformDraft, setAppPlatformDraft] = useState('Web, Android, iOS & PC');
+  const [appThumbDraft, setAppThumbDraft] = useState('');
+  const [appFeaturesDraft, setAppFeaturesDraft] = useState('');
+  const [appFeaturedDraft, setAppFeaturedDraft] = useState(true);
+  const [adminAppSearch, setAdminAppSearch] = useState('');
+  const [adminAppCatFilter, setAdminAppCatFilter] = useState<'all' | StudioAppCategory>('all');
+  const [showLivePreview, setShowLivePreview] = useState(true);
   const [savingApps, setSavingApps] = useState(false);
   const [appsSaveMsg, setAppsSaveMsg] = useState<string | null>(null);
   const [appsSaveErr, setAppsSaveErr] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Announcements Draft State
+  const [announcementsInitial] = useState(() => loadCachedAnnouncementsConfig());
+  const [announcementsDraft, setAnnouncementsDraft] = useState<AnnouncementItem[]>(announcementsInitial.items);
+  const [newAnnTitle, setNewAnnTitle] = useState('');
+  const [newAnnBody, setNewAnnBody] = useState('');
+  const [newAnnBadge, setNewAnnBadge] = useState('Announcement');
+  const [newAnnLink, setNewAnnLink] = useState('');
+  const [savingAnnouncements, setSavingAnnouncements] = useState(false);
+  const [annSaveMsg, setAnnSaveMsg] = useState<string | null>(null);
+  const [annSaveErr, setAnnSaveErr] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -366,6 +422,8 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
       setLiveDevices([]);
       setDownloads([]);
       setRatings([]);
+      setNewsletterRows([]);
+      setContactRows([]);
       setLoadingData(false);
       return;
     }
@@ -396,21 +454,13 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
     );
 
     const unsubRatings = subscribeOwnerRatings(
-      (rows) => {
-        setRatings(rows);
-      },
-      (err) => {
-        setDataError(err.message);
-      }
+      (rows) => setRatings(rows),
+      (err) => setDataError(err.message)
     );
 
     const unsubSiteStats = subscribePublicSiteStats(
-      (statsSnap) => {
-        setSiteStats(statsSnap);
-      },
-      (err) => {
-        setDataError(err.message);
-      }
+      (statsSnap) => setSiteStats(statsSnap),
+      (err) => setDataError(err.message)
     );
 
     const unsubMonetization = subscribeMonetizationConfig(
@@ -421,9 +471,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
         setLandingBannerSlotDraft(cfg.landingBannerSlot);
         setLandingMidSlotDraft(cfg.landingMidSlot);
       },
-      (err) => {
-        setAdsSaveError(err.message);
-      }
+      (err) => setAdsSaveError(err.message)
     );
 
     const unsubShowcase = subscribeShowcaseConfig(
@@ -436,18 +484,27 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
         setBioTaglineDraft(cfg.bioTagline);
         setBioLinksDraft(cfg.bioLinks);
       },
-      (err) => {
-        setShowcaseSaveErr(err.message);
-      }
+      (err) => setShowcaseSaveErr(err.message)
     );
 
     const unsubStudioApps = subscribeStudioAppsConfig(
-      (cfg) => {
-        setStudioAppsDraft(cfg.apps);
-      },
-      (err) => {
-        setAppsSaveErr(err.message);
-      }
+      (cfg) => setStudioAppsDraft(cfg.apps),
+      (err) => setAppsSaveErr(err.message)
+    );
+
+    const unsubAnnouncements = subscribeAnnouncementsConfig(
+      (cfg) => setAnnouncementsDraft(cfg.items),
+      (err) => setAnnSaveErr(err.message)
+    );
+
+    const unsubNewsletter = subscribeOwnerNewsletterSubscribers(
+      (rows) => setNewsletterRows(rows),
+      (err) => setDataError(err.message)
+    );
+
+    const unsubContact = subscribeOwnerContactMessages(
+      (rows) => setContactRows(rows),
+      (err) => setDataError(err.message)
     );
 
     return () => {
@@ -458,8 +515,23 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
       unsubMonetization();
       unsubShowcase();
       unsubStudioApps();
+      unsubAnnouncements();
+      unsubNewsletter();
+      unsubContact();
     };
   }, [isVerifiedOwner]);
+
+  const handleSignIn = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,8 +547,12 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
         }
         setPasscodeUnlocked(true);
         setPasswordInput('');
+        // If user entered the code and isn't signed in to Firebase owner auth yet, prompt Google Auth right away so Downloaders stream immediately
+        if (!auth.currentUser) {
+          void handleSignIn();
+        }
       } else {
-        setPasswordError('Incorrect owner password. Access denied.');
+        setPasswordError('Incorrect owner code. Access denied.');
       }
     } finally {
       setVerifyingPassword(false);
@@ -494,18 +570,6 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
     setPasswordError(null);
   };
 
-  const handleSignIn = async () => {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setAuthError(formatFirebaseAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
   const handleSignOut = async () => {
     await signOut(auth).catch(() => {});
     handleLockDashboard();
@@ -519,6 +583,20 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
     setDeletingId(docId);
     try {
       await deleteOwnerRecord(col, docId);
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Delete failed.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDeleteCommunity = async (
+    col: 'newsletterSubscribers' | 'contactMessages',
+    docId: string
+  ) => {
+    setDeletingId(docId);
+    try {
+      await deleteCommunityDoc(col, docId);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Delete failed.');
     } finally {
@@ -555,7 +633,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
         bioTagline: bioTaglineDraft,
         bioLinks: bioLinksDraft,
       });
-      setShowcaseSaveMsg('Trailer & Link in Bio published to all website visitors!');
+      setShowcaseSaveMsg('Trailer & Link in Bio published to all website visitors.');
       window.setTimeout(() => setShowcaseSaveMsg(null), 4000);
     } catch (err) {
       setShowcaseSaveErr(err instanceof Error ? err.message : 'Failed to save Trailer & Link in Bio.');
@@ -564,61 +642,128 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
     }
   };
 
-  const handleAddAndPublishStudioApp = async (e: React.FormEvent) => {
+  const resetAppForm = () => {
+    setEditingAppId(null);
+    setAppUrlDraft('');
+    setAppNameDraft('');
+    setAppCategoryDraft('web');
+    setAppCategoryLabelDraft('');
+    setAppStatusDraft('published');
+    setAppDeveloperDraft('STRANGE CREATION');
+    setAppFounderDraft('Soham Dnyaneshwar Lokhande');
+    setAppTaglineDraft('');
+    setAppDescriptionDraft('');
+    setAppPwaUrlDraft('');
+    setAppPlatformDraft('Web, Android, iOS & PC');
+    setAppThumbDraft('');
+    setAppFeaturesDraft('');
+    setAppFeaturedDraft(true);
+  };
+
+  const startEditApp = (app: StudioAppItem) => {
+    setEditingAppId(app.id);
+    setAppUrlDraft(app.appUrl);
+    setAppNameDraft(app.name);
+    setAppCategoryDraft(app.category);
+    setAppCategoryLabelDraft(app.categoryLabel || formatCategoryLabel(app.category));
+    setAppStatusDraft(app.status || 'published');
+    setAppDeveloperDraft(app.developer || 'STRANGE CREATION');
+    setAppFounderDraft(app.founder || 'Soham Dnyaneshwar Lokhande');
+    setAppTaglineDraft(app.tagline);
+    setAppDescriptionDraft(app.description);
+    setAppPwaUrlDraft(app.pwaDownloadUrl);
+    setAppPlatformDraft(app.platformLabel);
+    setAppThumbDraft(app.thumbnailUrl || '');
+    setAppFeaturesDraft((app.features || []).join('\n'));
+    setAppFeaturedDraft(app.featured);
+    setAppsSaveMsg(null);
+    setAppsSaveErr(null);
+  };
+
+  const handleImageFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAppsSaveErr(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      setAppThumbDraft(compressed);
+    } catch (err) {
+      setAppsSaveErr(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveProjectForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setAppsSaveMsg(null);
     setAppsSaveErr(null);
 
-    const cleanUrl = newAppUrl.trim();
-    const cleanName = newAppName.trim() || guessAppNameFromUrl(cleanUrl);
+    const cleanUrl = appUrlDraft.trim();
+    const cleanName = appNameDraft.trim() || guessAppNameFromUrl(cleanUrl);
     if (!cleanUrl) {
-      setAppsSaveErr('Paste your app link first (https://...).');
+      setAppsSaveErr('Enter your project URL (or #play-kalapur for built-in 3D play).');
       return;
     }
     if (!cleanName) {
-      setAppsSaveErr('Enter an app name.');
+      setAppsSaveErr('Enter a project name.');
       return;
     }
-    if (studioAppsDraft.length >= 12) {
-      setAppsSaveErr('Maximum of 12 studio apps reached. Remove an old entry first.');
+    if (!editingAppId && studioAppsDraft.length >= 12) {
+      setAppsSaveErr('Maximum of 12 studio projects reached. Delete an unused item first.');
       return;
     }
 
-    const nextApp: StudioAppItem = {
-      id: `app_${Date.now().toString(36)}`,
+    const parsedFeatures = appFeaturesDraft
+      .split(/\n|;/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const builtItem: StudioAppItem = {
+      id: editingAppId || `app_${Date.now().toString(36)}`,
       name: cleanName.slice(0, 60),
-      category: newAppCategory,
-      tagline: (newAppTagline.trim() || `${formatCategoryLabel(newAppCategory)} by Strange Creation`).slice(0, 100),
+      category: appCategoryDraft,
+      categoryLabel: (appCategoryLabelDraft.trim() || formatCategoryLabel(appCategoryDraft)).slice(0, 60),
+      status: appStatusDraft,
+      developer: (appDeveloperDraft.trim() || 'STRANGE CREATION').slice(0, 60),
+      founder: (appFounderDraft.trim() || 'Soham Dnyaneshwar Lokhande').slice(0, 80),
+      thumbnailUrl: appThumbDraft.trim(),
+      features: parsedFeatures,
+      tagline: (appTaglineDraft.trim() || `${formatCategoryLabel(appCategoryDraft)} by Strange Creation`).slice(0, 100),
       description: (
-        newAppDescription.trim() ||
-        `Built by Strange Creation. Open directly in your browser or install as a PWA across mobile and desktop.`
-      ).slice(0, 280),
+        appDescriptionDraft.trim() ||
+        'Built by Strange Creation. Open directly in your browser or install as a PWA across mobile and desktop.'
+      ).slice(0, 360),
       appUrl: cleanUrl.slice(0, 400),
-      pwaDownloadUrl: (newAppPwaUrl.trim() || cleanUrl).slice(0, 400),
-      platformLabel: (newAppPlatform.trim() || 'Web, Android, iOS & PC').slice(0, 60),
-      featured: false,
+      pwaDownloadUrl: (appPwaUrlDraft.trim() || cleanUrl).slice(0, 400),
+      platformLabel: (appPlatformDraft.trim() || 'Web, Android, iOS & PC').slice(0, 60),
+      featured: appFeaturedDraft,
     };
 
-    const nextList = [...studioAppsDraft, nextApp];
+    const nextList = editingAppId
+      ? studioAppsDraft.map((row) => (row.id === editingAppId ? builtItem : row))
+      : [...studioAppsDraft, builtItem];
+
     setSavingApps(true);
     try {
       await saveStudioAppsConfig(nextList);
       setStudioAppsDraft(nextList);
-      setNewAppUrl('');
-      setNewAppName('');
-      setNewAppTagline('');
-      setNewAppDescription('');
-      setNewAppPwaUrl('');
-      setAppsSaveMsg(`"${nextApp.name}" added and published to Strange Creation website!`);
+      setAppsSaveMsg(
+        editingAppId
+          ? `Updated "${builtItem.name}" and saved permanently to Firestore!`
+          : `Added "${builtItem.name}" and published permanently to Strange Creation!`
+      );
+      resetAppForm();
       window.setTimeout(() => setAppsSaveMsg(null), 4000);
     } catch (err) {
-      setAppsSaveErr(err instanceof Error ? err.message : 'Failed to publish app.');
+      setAppsSaveErr(err instanceof Error ? err.message : 'Failed to save project.');
     } finally {
       setSavingApps(false);
     }
   };
 
-  const handleSaveAppsOrderOrDelete = async (nextList: StudioAppItem[], notice: string) => {
+  const handleSaveAppsList = async (nextList: StudioAppItem[], notice: string) => {
     setSavingApps(true);
     setAppsSaveMsg(null);
     setAppsSaveErr(null);
@@ -631,6 +776,75 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
       setAppsSaveErr(err instanceof Error ? err.message : 'Failed to update catalog.');
     } finally {
       setSavingApps(false);
+    }
+  };
+
+  const moveAppOrder = (idx: number, dir: -1 | 1) => {
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= studioAppsDraft.length) return;
+    const copy = [...studioAppsDraft];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(targetIdx, 0, moved);
+    void handleSaveAppsList(copy, `Moved "${moved.name}" ${dir === -1 ? 'up' : 'down'}.`);
+  };
+
+  const handleAddAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAnnSaveMsg(null);
+    setAnnSaveErr(null);
+    if (!newAnnTitle.trim() || !newAnnBody.trim()) {
+      setAnnSaveErr('Enter both an announcement title and message.');
+      return;
+    }
+    if (announcementsDraft.length >= 8) {
+      setAnnSaveErr('Up to 8 announcements can be active. Delete an old one first.');
+      return;
+    }
+
+    const nextItems: AnnouncementItem[] = [
+      {
+        id: `ann_${Date.now().toString(36)}`,
+        title: newAnnTitle.trim().slice(0, 100),
+        body: newAnnBody.trim().slice(0, 300),
+        dateLabel: new Date().toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+        badge: (newAnnBadge.trim() || 'Announcement').slice(0, 32),
+        linkUrl: newAnnLink.trim().slice(0, 400),
+      },
+      ...announcementsDraft,
+    ];
+
+    setSavingAnnouncements(true);
+    try {
+      await saveAnnouncementsConfig(nextItems);
+      setAnnouncementsDraft(nextItems);
+      setNewAnnTitle('');
+      setNewAnnBody('');
+      setNewAnnLink('');
+      setAnnSaveMsg('Announcement published to Strange Creation homepage!');
+      window.setTimeout(() => setAnnSaveMsg(null), 3500);
+    } catch (err) {
+      setAnnSaveErr(err instanceof Error ? err.message : 'Failed to publish announcement.');
+    } finally {
+      setSavingAnnouncements(false);
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: string) => {
+    const nextItems = announcementsDraft.filter((row) => row.id !== id);
+    setSavingAnnouncements(true);
+    try {
+      await saveAnnouncementsConfig(nextItems);
+      setAnnouncementsDraft(nextItems);
+      setAnnSaveMsg('Announcement removed.');
+      window.setTimeout(() => setAnnSaveMsg(null), 3000);
+    } catch (err) {
+      setAnnSaveErr(err instanceof Error ? err.message : 'Failed to remove announcement.');
+    } finally {
+      setSavingAnnouncements(false);
     }
   };
 
@@ -929,24 +1143,25 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
     });
   }, [ratings, platformFilter, searchTerm]);
 
+  const filteredAdminApps = useMemo(() => {
+    const q = adminAppSearch.trim().toLowerCase();
+    return studioAppsDraft.filter((app) => {
+      if (adminAppCatFilter !== 'all' && app.category !== adminAppCatFilter) return false;
+      if (!q) return true;
+      return (
+        app.name.toLowerCase().includes(q) ||
+        app.categoryLabel.toLowerCase().includes(q) ||
+        app.description.toLowerCase().includes(q) ||
+        app.appUrl.toLowerCase().includes(q)
+      );
+    });
+  }, [studioAppsDraft, adminAppSearch, adminAppCatFilter]);
+
   const handleExportCsv = () => {
     if (activeTab === 'live') {
       downloadCsvFile(
-        `kalapur-live-devices-${new Date().toISOString().slice(0, 10)}.csv`,
-        [
-          'Device ID',
-          'Player Tag',
-          'Online Now',
-          'Screen',
-          'Platform',
-          'Browser',
-          'Installed',
-          'Liked',
-          'Games Played',
-          'Escapes',
-          'Version',
-          'Last Seen',
-        ],
+        `strange-creation-live-devices-${new Date().toISOString().slice(0, 10)}.csv`,
+        ['Device ID', 'Player Tag', 'Online Now', 'Screen', 'Platform', 'Browser', 'Installed', 'Liked', 'Games Played', 'Escapes', 'Version', 'Last Seen'],
         filteredLiveDevices.map((d) => [
           d.deviceClientId,
           d.playerTag || '',
@@ -964,7 +1179,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
       );
     } else if (activeTab === 'downloads') {
       downloadCsvFile(
-        `kalapur-downloaders-${new Date().toISOString().slice(0, 10)}.csv`,
+        `strange-creation-downloaders-${new Date().toISOString().slice(0, 10)}.csv`,
         ['Downloader #', 'Device ID', 'Player Tag', 'Platform', 'Browser', 'Confirmed Install', 'Latest Event', 'Events', 'Version', 'Latest Time'],
         filteredUniqueDownloaders.map((d, idx) => [
           idx + 1,
@@ -979,23 +1194,29 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
           formatTimestamp(d.latestAtMs),
         ])
       );
+    } else if (activeTab === 'community') {
+      downloadCsvFile(
+        `strange-creation-subscribers-${new Date().toISOString().slice(0, 10)}.csv`,
+        ['Email', 'Subscribed At'],
+        newsletterRows.map((row) => [row.email, formatTimestamp(row.createdAtMs)])
+      );
     }
   };
 
   return (
-    <div className="w-full max-w-6xl rounded-2xl border border-stone-800 bg-[#0b0c12] shadow-2xl text-stone-100 max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="w-full max-w-6xl rounded-2xl border border-white/15 bg-[#080C18] shadow-[0_24px_90px_rgba(14,165,233,0.18)] text-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between gap-4 border-b border-stone-800 px-5 sm:px-7 py-4 bg-[#07080d]">
+      <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 sm:px-7 py-4 bg-[#05070E]">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-red-950/60 border border-red-700/60 text-red-400">
+          <div className="p-2 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-400">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-red-400">
-              Strange Creation Studio Admin
+            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-sky-400">
+              STRANGE CREATION — Admin Console
             </p>
-            <h2 className="text-lg sm:text-xl font-serif font-bold text-white">
-              Owner Dashboard — Live Online, Downloaders, Likes &amp; Reviews
+            <h2 className="text-lg sm:text-xl font-display font-bold text-white">
+              Owner Dashboard — Downloaders, Projects &amp; Analytics
             </h2>
           </div>
         </div>
@@ -1005,7 +1226,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
             <button
               type="button"
               onClick={handleLockDashboard}
-              className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               title="Lock Owner Dashboard"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -1016,7 +1237,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
             <button
               type="button"
               onClick={handleSignOut}
-              className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -1025,7 +1246,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-stone-400 hover:bg-stone-800 hover:text-white cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
             aria-label="Close Owner Dashboard"
           >
             <X className="w-5 h-5" />
@@ -1037,18 +1258,18 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
       <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6">
         {!passcodeUnlocked ? (
           <form onSubmit={handlePasswordSubmit} className="max-w-sm mx-auto py-10 text-center space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-full bg-red-950/50 border border-red-700/60 flex items-center justify-center text-red-400">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-400">
               <KeyRound className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-xl font-serif font-bold text-white">Owner Password Required</h3>
-              <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
-                Enter the studio owner password to unlock live players, download analytics, likes &amp; reviews.
+              <h3 className="text-xl font-display font-bold text-white">Enter Owner Code</h3>
+              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                Enter your owner access code to view all downloaders, manage published apps, announcements, inbox messages &amp; analytics.
               </p>
             </div>
 
             {passwordError && (
-              <div className="p-3 rounded-lg bg-red-950/60 border border-red-700/70 text-xs text-red-200">
+              <div className="p-3 rounded-xl bg-red-950/60 border border-red-700/70 text-xs text-red-200">
                 {passwordError}
               </div>
             )}
@@ -1061,16 +1282,16 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                   setPasswordInput(e.target.value);
                   if (passwordError) setPasswordError(null);
                 }}
-                placeholder="Enter owner password"
+                placeholder="Enter owner access code"
                 autoComplete="current-password"
                 autoFocus
-                className="w-full pl-4 pr-11 py-3 rounded-xl border border-stone-700 bg-stone-950 text-sm text-white placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                className="w-full pl-4 pr-11 py-3 rounded-xl border border-white/15 bg-black/70 text-sm text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white p-1 cursor-pointer"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                aria-label={showPassword ? 'Hide code' : 'Show code'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -1079,32 +1300,30 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
             <button
               type="submit"
               disabled={verifyingPassword || !passwordInput.trim()}
-              className="w-full py-3 px-5 rounded-xl bg-red-700 hover:bg-red-600 text-white text-sm font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+              className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-sm font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-all"
             >
-              {verifyingPassword ? 'Verifying...' : 'Unlock Owner Dashboard'}
+              {verifyingPassword ? 'Verifying...' : 'Unlock Downloaders & Dashboard'}
             </button>
           </form>
         ) : !authReady ? (
-          <div className="py-16 text-center text-sm text-stone-400 flex flex-col items-center gap-3">
-            <RefreshCw className="w-6 h-6 animate-spin text-red-400" />
+          <div className="py-16 text-center text-sm text-slate-400 flex flex-col items-center gap-3">
+            <RefreshCw className="w-6 h-6 animate-spin text-sky-400" />
             <span>Checking Studio Owner Session...</span>
           </div>
         ) : !user ? (
           <div className="max-w-md mx-auto py-10 text-center space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-full bg-red-950/50 border border-red-700/60 flex items-center justify-center text-red-400">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-400">
               <Lock className="w-7 h-7" />
             </div>
             <div className="space-y-2">
-              <h3 className="text-xl font-serif font-bold text-white">Owner Sign-In Required</h3>
-              <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
-                Sign in with the official Strange Creation Google account ({' '}
-                <code className="text-stone-200">{OWNER_EMAIL}</code> ) to inspect live players,
-                app downloads, likes, and player ratings.
+              <h3 className="text-xl font-display font-bold text-white">Verify Owner Google Session</h3>
+              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                Access code verified! Confirm once with your owner Google account (<code className="text-slate-200">{OWNER_EMAIL}</code>) so Firestore streams all downloader records securely.
               </p>
             </div>
 
             {authError && (
-              <div className="p-3 rounded-lg bg-red-950/60 border border-red-700/70 text-xs text-red-200">
+              <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-700/70 text-xs text-amber-200">
                 {authError}
               </div>
             )}
@@ -1113,24 +1332,22 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
               type="button"
               onClick={handleSignIn}
               disabled={authLoading}
-              className="w-full py-3 px-5 rounded-xl bg-red-700 hover:bg-red-600 text-white text-sm font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60 transition-colors"
+              className="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-sm font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60 transition-all"
             >
-              {authLoading ? 'Opening Google Sign-In...' : 'Sign In with Google (Owner)'}
+              {authLoading ? 'Opening Google Verification...' : 'Sign In with Google (Owner)'}
             </button>
           </div>
         ) : !isVerifiedOwner ? (
           <div className="max-w-md mx-auto py-10 text-center space-y-4">
             <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
-            <h3 className="text-lg font-serif font-bold text-white">Access Restricted</h3>
-            <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
-              Signed in as <strong className="text-stone-200">{user.email}</strong>. Only the
-              verified studio owner (<code className="text-stone-200">{OWNER_EMAIL}</code>) can
-              access live analytics and player feedback.
+            <h3 className="text-lg font-display font-bold text-white">Access Restricted</h3>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Signed in as <strong className="text-slate-200">{user.email}</strong>. Only the verified studio owner (<code className="text-slate-200">{OWNER_EMAIL}</code>) can access live downloader analytics and admin tools.
             </p>
             <button
               type="button"
               onClick={handleSignOut}
-              className="px-5 py-2.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              className="px-5 py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
             >
               Switch Google Account
             </button>
@@ -1138,11 +1355,11 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
         ) : (
           <>
             {/* Verified Owner Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/25 px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs">
               <div className="flex items-center gap-2 text-emerald-200">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  Verified Owner: <strong>{user.email}</strong> • Real-time Firestore Listeners Active
+                  Verified Owner: <strong>{user.email}</strong> · Real-Time Firestore Active
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1151,8 +1368,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                   type="button"
                   onClick={() => void handleSyncCounters()}
                   disabled={syncingCounters}
-                  className="px-3 py-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  title="Sync global likes/runs/escapes totals with recorded device totals"
+                  className="px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3 h-3 ${syncingCounters ? 'animate-spin' : ''}`} />
                   <span>Sync Global Counters</span>
@@ -1168,182 +1384,140 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
 
             {/* KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {/* Total Downloaders (Highlighted!) */}
+              <div className="rounded-xl border border-sky-500/40 bg-[#0B1224]/90 p-4 space-y-1">
+                <div className="flex items-center justify-between text-xs text-sky-300 font-semibold">
+                  <span>All Downloaders</span>
+                  <Download className="w-4 h-4 text-sky-400" />
+                </div>
+                <div className="text-2xl font-display font-bold text-white tabular-nums">
+                  {stats.totalDownloadersCount}
+                </div>
+                <div className="text-[11px] text-slate-400 tabular-nums">
+                  {stats.confirmedDownloadersCount} confirmed · {stats.totalKnownDevices} devices · {stats.totalInstallEvents} events
+                </div>
+              </div>
+
               {/* Live Online Now */}
-              <div className="rounded-xl border border-emerald-800/60 bg-stone-950/80 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-stone-300">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+              <div className="rounded-xl border border-emerald-500/35 bg-[#0B1224]/90 p-4 space-y-1">
+                <div className="flex items-center justify-between text-xs text-emerald-300 font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     Live Online Now
                   </span>
                   <Radio className="w-4 h-4 text-emerald-400" />
                 </div>
-                <div className="text-2xl font-serif font-bold text-white tabular-nums">
+                <div className="text-2xl font-display font-bold text-white tabular-nums">
                   {stats.onlineCount}
                 </div>
-                <div className="text-[11px] text-stone-400">
+                <div className="text-[11px] text-slate-400 tabular-nums">
                   {stats.onlinePlaying} Playing · {stats.onlineMenu} Menu · {stats.onlineWeb} Web
                 </div>
               </div>
 
-              {/* Total Downloaders */}
-              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-stone-400">
-                  <span>Total Downloaders</span>
-                  <Download className="w-4 h-4 text-red-400" />
-                </div>
-                <div className="text-2xl font-serif font-bold text-white tabular-nums">
-                  {stats.totalDownloadersCount}
-                </div>
-                <div className="text-[11px] text-stone-500">
-                  {stats.confirmedDownloadersCount} confirmed · {stats.totalKnownDevices} devices · {stats.totalInstallEvents} events
-                </div>
-              </div>
-
               {/* Live Likes & Rating */}
-              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-stone-400">
+              <div className="rounded-xl border border-white/10 bg-[#0B1224]/90 p-4 space-y-1">
+                <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>Live Likes &amp; Rating</span>
                   <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
                 </div>
                 <div className="flex items-baseline gap-2.5">
-                  <span className="text-2xl font-serif font-bold text-white tabular-nums">
+                  <span className="text-2xl font-display font-bold text-white tabular-nums">
                     {stats.totalLikes} ♥
                   </span>
-                  <span className="text-xs font-mono text-amber-300 inline-flex items-center gap-1">
+                  <span className="text-xs font-mono text-amber-300 inline-flex items-center gap-1 tabular-nums">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                     {stats.avgRating}/5 ({ratings.length})
                   </span>
                 </div>
-                <div className="text-[11px] text-stone-500">
-                  {stats.likedDevicesCount} verified liked device{stats.likedDevicesCount === 1 ? '' : 's'}
+                <div className="text-[11px] text-slate-400 tabular-nums">
+                  {newsletterRows.length} Subscribers · {contactRows.length} Messages
                 </div>
               </div>
 
               {/* Gameplay & Platforms */}
-              <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-4 space-y-1">
-                <div className="flex items-center justify-between text-xs text-stone-400">
+              <div className="rounded-xl border border-white/10 bg-[#0B1224]/90 p-4 space-y-1">
+                <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>Runs / Escapes / OS</span>
-                  <Gamepad2 className="w-4 h-4 text-sky-400" />
+                  <Gamepad2 className="w-4 h-4 text-violet-400" />
                 </div>
-                <div className="flex items-center gap-3 text-base font-mono font-bold text-white pt-0.5">
+                <div className="flex items-center gap-3 text-base font-mono font-bold text-white pt-0.5 tabular-nums">
                   <span>{stats.totalGamesStarted} Runs</span>
                   <span className="text-emerald-400 inline-flex items-center gap-1">
                     <Trophy className="w-3.5 h-3.5" />
                     {stats.totalEscapes}
                   </span>
                 </div>
-                <div className="text-[11px] text-stone-400 font-mono">
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                   {stats.androidCount}A / {stats.iosCount}iOS / {stats.desktopCount}PC · {stats.totalVisits} Visits
                 </div>
               </div>
             </div>
 
-            {/* Filter & Tab Bar */}
+            {/* Tab Bar */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('live')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'live'
-                      ? 'bg-red-700 border-red-500 text-white'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <Radio className="w-3.5 h-3.5" />
-                  <span>Live Devices ({liveDevices.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('downloads')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'downloads'
-                      ? 'bg-red-700 border-red-500 text-white'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Downloaders ({uniqueDownloaders.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('likesRatings')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'likesRatings'
-                      ? 'bg-red-700 border-red-500 text-white'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <Heart className="w-3.5 h-3.5" />
-                  <span>Likes &amp; Ratings ({stats.likedDevicesCount}♥ / {ratings.length}★)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('monetization')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'monetization'
-                      ? 'bg-red-700 border-red-500 text-white'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <DollarSign className="w-3.5 h-3.5" />
-                  <span>Ads &amp; Earnings</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('showcase')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'showcase'
-                      ? 'bg-red-700 border-red-500 text-white'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <Film className="w-3.5 h-3.5" />
-                  <span>Trailer &amp; Bio</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('apps')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                    activeTab === 'apps'
-                      ? 'bg-sky-600 border-sky-400 text-slate-950'
-                      : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Apps &amp; PWA ({studioAppsDraft.length})</span>
-                </button>
+                {(
+                  [
+                    { id: 'downloads', label: `All Downloaders (${uniqueDownloaders.length})`, icon: <Download className="w-3.5 h-3.5" /> },
+                    { id: 'apps', label: `Projects & Apps (${studioAppsDraft.length})`, icon: <Layers className="w-3.5 h-3.5" /> },
+                    { id: 'live', label: `Live Devices (${liveDevices.length})`, icon: <Radio className="w-3.5 h-3.5" /> },
+                    { id: 'announcements', label: `Announcements (${announcementsDraft.length})`, icon: <Megaphone className="w-3.5 h-3.5" /> },
+                    { id: 'community', label: `Inbox & Newsletter (${contactRows.length + newsletterRows.length})`, icon: <Mail className="w-3.5 h-3.5" /> },
+                    { id: 'showcase', label: 'Trailer & Bio', icon: <Film className="w-3.5 h-3.5" /> },
+                    { id: 'likesRatings', label: `Likes & Ratings (${ratings.length})`, icon: <Heart className="w-3.5 h-3.5" /> },
+                    { id: 'monetization', label: 'Ads', icon: <DollarSign className="w-3.5 h-3.5" /> },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                      activeTab === t.id
+                        ? 'bg-sky-500 border-sky-400 text-slate-950'
+                        : 'bg-white/[0.04] border-white/10 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {t.icon}
+                    <span>{t.label}</span>
+                  </button>
+                ))}
               </div>
 
-              {activeTab !== 'monetization' && activeTab !== 'showcase' && activeTab !== 'apps' && (
+              {(activeTab === 'live' || activeTab === 'downloads' || activeTab === 'likesRatings' || activeTab === 'community') && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Filter player, browser, device..."
-                      className="pl-8 pr-3 py-1.5 rounded-lg border border-stone-800 bg-stone-950 text-xs text-stone-100 placeholder:text-stone-600 focus:border-red-500 focus:outline-none w-48 sm:w-52"
-                    />
-                  </div>
-                  <select
-                    value={platformFilter}
-                    onChange={(e) => setPlatformFilter(e.target.value as 'all' | DevicePlatform)}
-                    className="px-2.5 py-1.5 rounded-lg border border-stone-800 bg-stone-950 text-xs text-stone-200 focus:border-red-500 focus:outline-none cursor-pointer"
-                  >
-                    <option value="all">All Platforms</option>
-                    <option value="android">Android</option>
-                    <option value="ios">iPhone / iPad</option>
-                    <option value="desktop">Desktop</option>
-                    <option value="other">Other</option>
-                  </select>
-                  {(activeTab === 'live' || activeTab === 'downloads') && (
+                  {activeTab !== 'community' && (
+                    <>
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          placeholder="Filter player, browser, device..."
+                          className="pl-8 pr-3 py-1.5 rounded-lg border border-white/15 bg-black/60 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none w-44 sm:w-48"
+                        />
+                      </div>
+                      <select
+                        value={platformFilter}
+                        onChange={(e) => setPlatformFilter(e.target.value as 'all' | DevicePlatform)}
+                        className="px-2.5 py-1.5 rounded-lg border border-white/15 bg-black/60 text-xs text-slate-200 focus:border-sky-500 focus:outline-none cursor-pointer"
+                      >
+                        <option value="all">All Platforms</option>
+                        <option value="android">Android</option>
+                        <option value="ios">iPhone / iPad</option>
+                        <option value="desktop">Desktop</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </>
+                  )}
+                  {(activeTab === 'live' || activeTab === 'downloads' || activeTab === 'community') && (
                     <button
                       type="button"
                       onClick={handleExportCsv}
-                      className="px-2.5 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                      title="Export table to CSV"
+                      className="px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      title="Export CSV"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                       <span>CSV</span>
@@ -1353,8 +1527,608 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
               )}
             </div>
 
-            {/* Tab Content */}
-            {activeTab === 'monetization' ? (
+            {/* TAB: PROJECTS & APPS FULL CRUD */}
+            {activeTab === 'apps' ? (
+              <div className="space-y-5">
+                {appsSaveErr && (
+                  <div className="p-3 rounded-xl border border-red-700/70 bg-red-950/50 text-xs text-red-200">
+                    {appsSaveErr}
+                  </div>
+                )}
+                {appsSaveMsg && (
+                  <div className="p-3 rounded-xl border border-emerald-700/70 bg-emerald-950/50 text-xs text-emerald-200">
+                    {appsSaveMsg}
+                  </div>
+                )}
+
+                <div className="grid lg:grid-cols-12 gap-5">
+                  {/* Left: Add or Edit Form */}
+                  <form
+                    onSubmit={(e) => void handleSaveProjectForm(e)}
+                    className="lg:col-span-6 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4"
+                  >
+                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                      <div>
+                        <h3 className="text-base font-display font-bold text-white flex items-center gap-2">
+                          {editingAppId ? <Pencil className="w-4 h-4 text-sky-400" /> : <Plus className="w-4 h-4 text-sky-400" />}
+                          <span>{editingAppId ? 'Edit Project' : 'Add Website, Game or App'}</span>
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Changes save permanently to Cloud Firestore and appear on your Strange Creation website immediately.
+                        </p>
+                      </div>
+                      {editingAppId && (
+                        <button
+                          type="button"
+                          onClick={resetAppForm}
+                          className="px-2.5 py-1 rounded-lg border border-white/15 text-xs text-slate-300 hover:text-white cursor-pointer"
+                        >
+                          Cancel Edit
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-3 text-xs">
+                      <label className="block space-y-1">
+                        <span className="text-slate-300 font-medium">Project URL *</span>
+                        <input
+                          type="text"
+                          value={appUrlDraft}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAppUrlDraft(val);
+                            if (!appNameDraft.trim() && !editingAppId) {
+                              const guessed = guessAppNameFromUrl(val);
+                              if (guessed) setAppNameDraft(guessed);
+                            }
+                          }}
+                          placeholder="https://... or #play-kalapur"
+                          required
+                          maxLength={400}
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Project Name *</span>
+                          <input
+                            type="text"
+                            value={appNameDraft}
+                            onChange={(e) => setAppNameDraft(e.target.value)}
+                            placeholder="e.g. STRANGE 11 AI"
+                            required
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Launch Status *</span>
+                          <select
+                            value={appStatusDraft}
+                            onChange={(e) => setAppStatusDraft(e.target.value as StudioAppStatus)}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none cursor-pointer"
+                          >
+                            <option value="published">PUBLISHED (Live)</option>
+                            <option value="coming_soon">Coming Soon</option>
+                            <option value="in_development">In Development</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Category Type *</span>
+                          <select
+                            value={appCategoryDraft}
+                            onChange={(e) => {
+                              const nextCat = e.target.value as StudioAppCategory;
+                              setAppCategoryDraft(nextCat);
+                              setAppCategoryLabelDraft(formatCategoryLabel(nextCat));
+                            }}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none cursor-pointer"
+                          >
+                            <option value="ai">Application (AI)</option>
+                            <option value="game">Games</option>
+                            <option value="web">Websites</option>
+                            <option value="utility">Applications (Utility)</option>
+                            <option value="creative">Applications (Creative)</option>
+                            <option value="experimental">Experimental Projects</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Display Category Label</span>
+                          <input
+                            type="text"
+                            value={appCategoryLabelDraft}
+                            onChange={(e) => setAppCategoryLabelDraft(e.target.value)}
+                            placeholder="e.g. Horror Game"
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      {/* Thumbnail / Logo Upload */}
+                      <div className="space-y-1.5">
+                        <span className="text-slate-300 font-medium block">
+                          Project Thumbnail / Logo (Upload Image or Paste URL)
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={appThumbDraft}
+                            onChange={(e) => setAppThumbDraft(e.target.value)}
+                            placeholder="Leave blank for studio artwork, or paste image URL"
+                            className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+                          />
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(e) => void handleImageFileSelect(e)}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload Image</span>
+                          </button>
+                          {appThumbDraft && (
+                            <button
+                              type="button"
+                              onClick={() => setAppThumbDraft('')}
+                              className="px-2.5 py-2 rounded-lg border border-white/15 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Short Tagline</span>
+                          <input
+                            type="text"
+                            value={appTaglineDraft}
+                            onChange={(e) => setAppTaglineDraft(e.target.value)}
+                            placeholder="Short subtitle"
+                            maxLength={100}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Platforms</span>
+                          <input
+                            type="text"
+                            value={appPlatformDraft}
+                            onChange={(e) => setAppPlatformDraft(e.target.value)}
+                            placeholder="Web, Android, iOS & PC"
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">Developer / Publisher</span>
+                          <input
+                            type="text"
+                            value={appDeveloperDraft}
+                            onChange={(e) => setAppDeveloperDraft(e.target.value)}
+                            maxLength={60}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-slate-300 font-medium">PWA / Download Link</span>
+                          <input
+                            type="text"
+                            value={appPwaUrlDraft}
+                            onChange={(e) => setAppPwaUrlDraft(e.target.value)}
+                            placeholder="Defaults to Project URL"
+                            maxLength={400}
+                            className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono focus:border-sky-500 focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1">
+                        <span className="text-slate-300 font-medium">Description</span>
+                        <textarea
+                          rows={2}
+                          value={appDescriptionDraft}
+                          onChange={(e) => setAppDescriptionDraft(e.target.value)}
+                          maxLength={360}
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-slate-300 font-medium">
+                          Key Features (1 per line — shown in Project Details)
+                        </span>
+                        <textarea
+                          rows={2}
+                          value={appFeaturesDraft}
+                          onChange={(e) => setAppFeaturesDraft(e.target.value)}
+                          placeholder="Feature 1&#10;Feature 2"
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={appFeaturedDraft}
+                            onChange={(e) => setAppFeaturedDraft(e.target.checked)}
+                            className="w-4 h-4 accent-sky-500 rounded"
+                          />
+                          <span>Feature on Homepage</span>
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowLivePreview((p) => !p)}
+                          className="text-sky-400 hover:text-sky-300 text-xs font-medium cursor-pointer"
+                        >
+                          {showLivePreview ? 'Hide Preview' : 'Preview Card'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showLivePreview && (appNameDraft.trim() || appUrlDraft.trim()) && (
+                      <div className="rounded-xl border border-sky-500/30 bg-black/50 p-3.5 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-sky-400">
+                          <span>LIVE CARD PREVIEW</span>
+                          <span>{formatStatusLabel(appStatusDraft)}</span>
+                        </div>
+                        {appThumbDraft && (
+                          <div className="aspect-video w-full rounded-lg overflow-hidden border border-white/10 bg-black">
+                            <img src={appThumbDraft} alt="Preview" className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                        <div className="font-display font-bold text-sm text-white">
+                          {appNameDraft.trim() || 'Untitled Project'}
+                        </div>
+                        <div className="text-slate-400 line-clamp-2">
+                          {appDescriptionDraft.trim() || 'Project description preview...'}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingApps}
+                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                      >
+                        {savingApps
+                          ? 'Saving...'
+                          : editingAppId
+                          ? 'Save Project Changes'
+                          : 'Publish Project to Universe'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Right: Published Catalog Manager */}
+                  <div className="lg:col-span-6 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                      <div>
+                        <h3 className="text-base font-display font-bold text-white">
+                          Published Projects ({studioAppsDraft.length}/12)
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Edit links, upload logos, reorder, or delete any entry.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingApps}
+                        onClick={() =>
+                          void handleSaveAppsList(
+                            DEFAULT_STUDIO_APPS,
+                            'Catalog restored to THE CURSE OF KALAPUR & STRANGE 11 AI.'
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        Reset to 2 Published
+                      </button>
+                    </div>
+
+                    {/* Admin Search & Category Filter */}
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <div className="relative flex-1 min-w-[160px]">
+                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={adminAppSearch}
+                          onChange={(e) => setAdminAppSearch(e.target.value)}
+                          placeholder="Search projects..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-white/15 bg-black/60 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                        />
+                      </div>
+                      <select
+                        value={adminAppCatFilter}
+                        onChange={(e) => setAdminAppCatFilter(e.target.value as 'all' | StudioAppCategory)}
+                        className="px-2.5 py-1.5 rounded-lg border border-white/15 bg-black/60 text-slate-200 cursor-pointer"
+                      >
+                        <option value="all">All Categories</option>
+                        <option value="game">Games</option>
+                        <option value="ai">AI Applications</option>
+                        <option value="web">Websites</option>
+                        <option value="utility">Utilities</option>
+                        <option value="creative">Creative</option>
+                        <option value="experimental">Experimental</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
+                      {filteredAdminApps.map((app) => {
+                        const actualIdx = studioAppsDraft.findIndex((x) => x.id === app.id);
+                        return (
+                          <div
+                            key={app.id}
+                            className={`p-3.5 rounded-xl border bg-black/50 flex items-start justify-between gap-3 text-xs ${
+                              editingAppId === app.id ? 'border-sky-500' : 'border-white/10'
+                            }`}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-display font-bold text-sm text-white">
+                                  {app.name}
+                                </span>
+                                <span className="text-[11px] font-mono text-sky-400">
+                                  {formatCategoryLabel(app.category, app.categoryLabel)}
+                                </span>
+                                <span className="text-[11px] font-mono text-emerald-400">
+                                  · {formatStatusLabel(app.status)}
+                                </span>
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-400 truncate">
+                                {app.appUrl}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={savingApps || actualIdx <= 0}
+                                onClick={() => moveAppOrder(actualIdx, -1)}
+                                className="p-1.5 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer disabled:opacity-30"
+                                title="Move Up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingApps || actualIdx >= studioAppsDraft.length - 1}
+                                onClick={() => moveAppOrder(actualIdx, 1)}
+                                className="p-1.5 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer disabled:opacity-30"
+                                title="Move Down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEditApp(app)}
+                                className="p-1.5 rounded hover:bg-sky-500/20 text-sky-400 cursor-pointer"
+                                title="Edit Project"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingApps || studioAppsDraft.length <= 1}
+                                onClick={() =>
+                                  void handleSaveAppsList(
+                                    studioAppsDraft.filter((row) => row.id !== app.id),
+                                    `Removed "${app.name}" from catalog.`
+                                  )
+                                }
+                                className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer disabled:opacity-30"
+                                title="Delete Project"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : activeTab === 'announcements' ? (
+              <div className="space-y-5">
+                {annSaveErr && (
+                  <div className="p-3 rounded-xl border border-red-700/70 bg-red-950/50 text-xs text-red-200">
+                    {annSaveErr}
+                  </div>
+                )}
+                {annSaveMsg && (
+                  <div className="p-3 rounded-xl border border-emerald-700/70 bg-emerald-950/50 text-xs text-emerald-200">
+                    {annSaveMsg}
+                  </div>
+                )}
+
+                <div className="grid lg:grid-cols-12 gap-5">
+                  <form
+                    onSubmit={(e) => void handleAddAnnouncement(e)}
+                    className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-3 text-xs"
+                  >
+                    <h3 className="text-base font-display font-bold text-white border-b border-white/10 pb-2">
+                      Publish Announcement or Launch Notice
+                    </h3>
+                    <label className="block space-y-1">
+                      <span className="text-slate-300 font-medium">Headline *</span>
+                      <input
+                        type="text"
+                        value={newAnnTitle}
+                        onChange={(e) => setNewAnnTitle(e.target.value)}
+                        placeholder="e.g. STRANGE 11 AI Live Update"
+                        maxLength={100}
+                        required
+                        className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-slate-300 font-medium">Label</span>
+                      <input
+                        type="text"
+                        value={newAnnBadge}
+                        onChange={(e) => setNewAnnBadge(e.target.value)}
+                        placeholder="Announcement / Upcoming Launch"
+                        maxLength={32}
+                        className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-slate-300 font-medium">Details *</span>
+                      <textarea
+                        rows={3}
+                        value={newAnnBody}
+                        onChange={(e) => setNewAnnBody(e.target.value)}
+                        placeholder="Share real studio news or release notes..."
+                        maxLength={300}
+                        required
+                        className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-slate-300 font-medium">Optional Link URL</span>
+                      <input
+                        type="text"
+                        value={newAnnLink}
+                        onChange={(e) => setNewAnnLink(e.target.value)}
+                        placeholder="https://..."
+                        maxLength={400}
+                        className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-white font-mono"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={savingAnnouncements}
+                      className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                    >
+                      {savingAnnouncements ? 'Publishing...' : 'Publish Announcement'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-3">
+                    <h3 className="text-base font-display font-bold text-white border-b border-white/10 pb-2">
+                      Active Studio Announcements ({announcementsDraft.length}/8)
+                    </h3>
+                    {announcementsDraft.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-8 text-center">
+                        No announcements published yet. Announcements appear on the homepage only when added here.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {announcementsDraft.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-3.5 rounded-xl border border-white/10 bg-black/50 flex items-start justify-between gap-3 text-xs"
+                          >
+                            <div className="space-y-1">
+                              <div className="text-sky-400 font-mono text-[11px]">
+                                {item.badge} {item.dateLabel ? `· ${item.dateLabel}` : ''}
+                              </div>
+                              <div className="font-display font-bold text-sm text-white">{item.title}</div>
+                              <p className="text-slate-300">{item.body}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteAnnouncement(item.id)}
+                              className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : activeTab === 'community' ? (
+              <div className="grid lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-3">
+                  <h3 className="text-base font-display font-bold text-white border-b border-white/10 pb-2">
+                    Contact Messages ({contactRows.length})
+                  </h3>
+                  {contactRows.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-8 text-center">
+                      No contact inquiries submitted yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                      {contactRows.map((msg) => (
+                        <div key={msg.id} className="p-4 rounded-xl border border-white/10 bg-black/50 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-display font-bold text-sm text-white">{msg.subject}</div>
+                              <div className="text-sky-300 font-mono text-[11px]">
+                                {msg.name} · {msg.email} · {formatTimestamp(msg.createdAtMs)}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={deletingId === msg.id}
+                              onClick={() => void handleDeleteCommunity('contactMessages', msg.id)}
+                              className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <p className="text-slate-300 leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-3">
+                  <h3 className="text-base font-display font-bold text-white border-b border-white/10 pb-2">
+                    Newsletter Subscribers ({newsletterRows.length})
+                  </h3>
+                  {newsletterRows.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-8 text-center">
+                      No newsletter signups yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                      {newsletterRows.map((sub) => (
+                        <div key={sub.id} className="p-3 rounded-xl border border-white/10 bg-black/50 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono text-white truncate">{sub.email}</div>
+                            <div className="text-[11px] text-slate-500">{formatTimestamp(sub.createdAtMs)}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={deletingId === sub.id}
+                            onClick={() => void handleDeleteCommunity('newsletterSubscribers', sub.id)}
+                            className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : activeTab === 'monetization' ? (
               <div className="space-y-5">
                 <div
                   className={`rounded-xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
@@ -1365,21 +2139,19 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                 >
                   <div className="space-y-0.5">
                     <div className="font-bold text-sm text-white">
-                      {adsLiveActive
-                        ? 'Google AdSense Active on Website'
-                        : 'Google AdSense Not Configured Yet'}
+                      {adsLiveActive ? 'Google AdSense Active on Website' : 'Google AdSense Not Configured Yet'}
                     </div>
-                    <p className="text-stone-300">
+                    <p className="text-slate-300">
                       {adsLiveActive
-                        ? `Serving real Google AdSense units for ${monetizationConfig.publisherId} on the landing page (3D gameplay remains ad-free).`
-                        : 'Add your real Google AdSense Publisher ID and Ad Slot IDs below once approved to start earning from website visits.'}
+                        ? `Serving real Google AdSense units for ${monetizationConfig.publisherId} on the homepage.`
+                        : 'Add your Google AdSense Publisher ID and Ad Slot IDs below once approved.'}
                     </p>
                   </div>
                   <a
                     href="https://adsense.google.com/start/"
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-100 font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-100 font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <span>Open Google AdSense</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1389,18 +2161,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                 <div className="grid lg:grid-cols-12 gap-5">
                   <form
                     onSubmit={(e) => void handleSaveMonetization(e)}
-                    className="lg:col-span-7 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4"
+                    className="lg:col-span-7 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4"
                   >
-                    <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
                       <div>
-                        <h3 className="text-base font-serif font-bold text-white">
-                          AdSense Monetization Settings
-                        </h3>
-                        <p className="text-xs text-stone-400">
-                          Synced securely to Cloud Firestore (owner writable only)
-                        </p>
+                        <h3 className="text-base font-display font-bold text-white">AdSense Monetization Settings</h3>
+                        <p className="text-xs text-slate-400">Synced securely to Cloud Firestore</p>
                       </div>
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-200 cursor-pointer select-none">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={adsEnabledDraft}
@@ -1409,7 +2177,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                             setAdsSaveError(null);
                             setAdsSaveMessage(null);
                           }}
-                          className="w-4 h-4 accent-red-600 rounded cursor-pointer"
+                          className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
                         />
                         <span>Enable Website Ads</span>
                       </label>
@@ -1428,114 +2196,74 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
 
                     <div className="space-y-3 text-xs">
                       <label className="block space-y-1.5">
-                        <span className="text-stone-300 font-medium">
-                          Google AdSense Publisher ID
-                        </span>
+                        <span className="text-slate-300 font-medium">Google AdSense Publisher ID</span>
                         <input
                           type="text"
                           value={publisherIdDraft}
                           onChange={(e) => setPublisherIdDraft(e.target.value)}
                           placeholder="ca-pub-1234567890123456"
-                          className="w-full px-3.5 py-2.5 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
                         />
                       </label>
-
                       <div className="grid sm:grid-cols-2 gap-3">
                         <label className="block space-y-1.5">
-                          <span className="text-stone-300 font-medium">
-                            Primary Ad Slot ID (Below Trailer)
-                          </span>
+                          <span className="text-slate-300 font-medium">Primary Ad Slot ID</span>
                           <input
                             type="text"
                             value={landingBannerSlotDraft}
                             onChange={(e) => setLandingBannerSlotDraft(e.target.value)}
                             placeholder="1234567890"
-                            className="w-full px-3.5 py-2.5 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                            className="w-full px-3.5 py-2.5 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
                           />
                         </label>
-
                         <label className="block space-y-1.5">
-                          <span className="text-stone-300 font-medium">
-                            Secondary Ad Slot ID (Optional)
-                          </span>
+                          <span className="text-slate-300 font-medium">Secondary Ad Slot ID</span>
                           <input
                             type="text"
                             value={landingMidSlotDraft}
                             onChange={(e) => setLandingMidSlotDraft(e.target.value)}
                             placeholder="0987654321"
-                            className="w-full px-3.5 py-2.5 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                            className="w-full px-3.5 py-2.5 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
                           />
                         </label>
                       </div>
                     </div>
 
                     <div className="pt-1 flex items-center justify-between gap-3">
-                      <span className="text-[11px] text-stone-500">
-                        Revenue is tracked directly inside your Google AdSense payout account.
-                      </span>
+                      <span className="text-[11px] text-slate-500">Tracked inside your Google AdSense account.</span>
                       <button
                         type="submit"
                         disabled={savingAds}
-                        className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                        className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
                       >
                         {savingAds ? 'Saving...' : 'Save Ad Settings'}
                       </button>
                     </div>
                   </form>
 
-                  <div className="lg:col-span-5 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4">
-                    <div className="space-y-1">
-                      <h3 className="text-base font-serif font-bold text-white">
-                        How to Start Earning with AdSense
-                      </h3>
-                      <p className="text-xs text-stone-400">
-                        Follow these steps to stay compliant with Google AdSense policies:
-                      </p>
+                  <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4">
+                    <h3 className="text-base font-display font-bold text-white">Your ads.txt Line</h3>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAdsTxt()}
+                        className="px-2.5 py-1 rounded border border-white/15 bg-white/[0.05] text-[11px] text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedAdsTxt ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedAdsTxt ? 'Copied' : 'Copy'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadAdsTxt}
+                        className="px-2.5 py-1 rounded border border-white/15 bg-white/[0.05] text-[11px] text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Download</span>
+                      </button>
                     </div>
-
-                    <ol className="space-y-2 text-xs text-stone-300 list-decimal list-inside leading-relaxed">
-                      <li>
-                        Apply at <strong className="text-white">adsense.google.com</strong> using your studio email (<code className="text-stone-200">{OWNER_EMAIL}</code>).
-                      </li>
-                      <li>
-                        Connect your live website domain (custom domains verify <code className="text-stone-200">/ads.txt</code> smoothly).
-                      </li>
-                      <li>
-                        Once approved, create 1–2 responsive <strong className="text-white">Display Ad Units</strong> and paste your IDs on the left.
-                      </li>
-                      <li>
-                        Ads stay off active 3D horror gameplay so FPS remains smooth at 90 FPS.
-                      </li>
-                    </ol>
-
-                    <div className="pt-2 border-t border-stone-800 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-stone-300">
-                          Your <code className="text-stone-100">ads.txt</code> line
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyAdsTxt()}
-                            className="px-2.5 py-1 rounded border border-stone-700 bg-stone-900 hover:bg-stone-800 text-[11px] text-stone-200 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {copiedAdsTxt ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                            <span>{copiedAdsTxt ? 'Copied' : 'Copy'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleDownloadAdsTxt}
-                            className="px-2.5 py-1 rounded border border-stone-700 bg-stone-900 hover:bg-stone-800 text-[11px] text-stone-200 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>Download</span>
-                          </button>
-                        </div>
-                      </div>
-                      <pre className="p-2.5 rounded-lg bg-black border border-stone-800 text-[11px] font-mono text-stone-300 overflow-x-auto">
-                        {adsTxtContent}
-                      </pre>
-                    </div>
+                    <pre className="p-2.5 rounded-lg bg-black border border-white/10 text-[11px] font-mono text-slate-300 overflow-x-auto">
+                      {adsTxtContent}
+                    </pre>
                   </div>
                 </div>
               </div>
@@ -1553,78 +2281,54 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                 )}
 
                 <div className="grid lg:grid-cols-12 gap-5">
-                  {/* Trailer Video Settings */}
-                  <div className="lg:col-span-5 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4">
-                    <div className="border-b border-stone-800 pb-3">
-                      <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
-                        <Film className="w-4 h-4 text-red-400" />
-                        <span>Website Official Trailer Video</span>
-                      </h3>
-                      <p className="text-xs text-stone-400 mt-0.5">
-                        Paste a YouTube link, YouTube Shorts link, or direct .mp4 video URL (leave blank to use built-in animated trailer).
-                      </p>
-                    </div>
-
+                  <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4">
+                    <h3 className="text-base font-display font-bold text-white border-b border-white/10 pb-3 flex items-center gap-2">
+                      <Film className="w-4 h-4 text-sky-400" />
+                      <span>Website Official Trailer Video</span>
+                    </h3>
                     <div className="space-y-3 text-xs">
                       <label className="block space-y-1.5">
-                        <span className="text-stone-300 font-medium">
-                          Trailer Video URL (YouTube / MP4)
-                        </span>
+                        <span className="text-slate-300 font-medium">Trailer Video URL (YouTube / MP4)</span>
                         <input
                           type="text"
                           value={trailerUrlDraft}
                           onChange={(e) => setTrailerUrlDraft(e.target.value)}
-                          placeholder="https://www.youtube.com/watch?v=... or https://.../trailer.mp4"
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-red-500 focus:outline-none"
+                          placeholder="https://www.youtube.com/watch?v=... or .mp4"
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100 font-mono"
                         />
-                        <span className="block text-[11px] font-mono text-stone-500">
-                          Detected Mode:{' '}
-                          <strong className="text-stone-300 uppercase">
-                            {parseTrailerVideoUrl(trailerUrlDraft).type === 'youtube'
-                              ? 'YouTube Video Embed'
-                              : parseTrailerVideoUrl(trailerUrlDraft).type === 'video'
-                              ? 'Direct MP4/WebM Video'
-                              : 'Built-In Animated Trailer'}
-                          </strong>
+                        <span className="block text-[11px] font-mono text-slate-500">
+                          Mode: {parseTrailerVideoUrl(trailerUrlDraft).type}
                         </span>
                       </label>
-
                       <label className="block space-y-1.5">
-                        <span className="text-stone-300 font-medium">Trailer Section Heading</span>
+                        <span className="text-slate-300 font-medium">Trailer Heading</span>
                         <input
                           type="text"
                           value={trailerTitleDraft}
                           onChange={(e) => setTrailerTitleDraft(e.target.value)}
                           maxLength={100}
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100"
                         />
                       </label>
-
                       <label className="block space-y-1.5">
-                        <span className="text-stone-300 font-medium">Trailer Description</span>
+                        <span className="text-slate-300 font-medium">Trailer Caption</span>
                         <textarea
                           rows={3}
                           value={trailerCaptionDraft}
                           onChange={(e) => setTrailerCaptionDraft(e.target.value)}
                           maxLength={240}
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                          className="w-full px-3.5 py-2 rounded-lg border border-white/15 bg-black/70 text-slate-100"
                         />
                       </label>
                     </div>
                   </div>
 
-                  {/* End-of-Page Link in Bio Customizer */}
-                  <div className="lg:col-span-7 rounded-xl border border-stone-800 bg-stone-950/75 p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
-                      <div>
-                        <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
-                          <Link2 className="w-4 h-4 text-red-400" />
-                          <span>End-of-Page Link in Bio</span>
-                        </h3>
-                        <p className="text-xs text-stone-400 mt-0.5">
-                          Shown at the bottom of your website &amp; linked at the end of your trailer video.
-                        </p>
-                      </div>
+                  <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#0B1224]/80 p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                      <h3 className="text-base font-display font-bold text-white flex items-center gap-2">
+                        <Link2 className="w-4 h-4 text-sky-400" />
+                        <span>End-of-Page Link in Bio</span>
+                      </h3>
                       <button
                         type="button"
                         onClick={() => {
@@ -1633,65 +2337,60 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                             ...prev,
                             {
                               id: `custom_${Date.now().toString(36)}`,
-                              label: 'New Social / Link',
-                              subtitle: 'Follow Strange Creation',
-                              url: 'https://youtube.com',
+                              label: 'New Official Link',
+                              subtitle: 'Strange Creation',
+                              url: 'https://www.youtube.com/@MRSTRANGE1229',
                               icon: 'link',
                             },
                           ]);
                         }}
                         disabled={bioLinksDraft.length >= 8}
-                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                        className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/[0.04] text-slate-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
                       >
-                        <Plus className="w-3.5 h-3.5 text-red-400" />
+                        <Plus className="w-3.5 h-3.5 text-sky-400" />
                         <span>Add Link ({bioLinksDraft.length}/8)</span>
                       </button>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-3 text-xs">
                       <label className="block space-y-1">
-                        <span className="text-stone-300 font-medium">Bio Card Title</span>
+                        <span className="text-slate-300 font-medium">Bio Title</span>
                         <input
                           type="text"
                           value={bioHeadingDraft}
                           onChange={(e) => setBioHeadingDraft(e.target.value)}
                           maxLength={80}
-                          className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                          className="w-full px-3 py-2 rounded-lg border border-white/15 bg-black/70 text-white"
                         />
                       </label>
                       <label className="block space-y-1">
-                        <span className="text-stone-300 font-medium">Creator Handle</span>
+                        <span className="text-slate-300 font-medium">Handle</span>
                         <input
                           type="text"
                           value={bioHandleDraft}
                           onChange={(e) => setBioHandleDraft(e.target.value)}
                           maxLength={48}
-                          className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono focus:border-red-500 focus:outline-none"
+                          className="w-full px-3 py-2 rounded-lg border border-white/15 bg-black/70 text-white font-mono"
                         />
                       </label>
                     </div>
 
                     <label className="block space-y-1 text-xs">
-                      <span className="text-stone-300 font-medium">Short Bio Tagline</span>
+                      <span className="text-slate-300 font-medium">Tagline</span>
                       <input
                         type="text"
                         value={bioTaglineDraft}
                         onChange={(e) => setBioTaglineDraft(e.target.value)}
                         maxLength={200}
-                        className="w-full px-3 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-red-500 focus:outline-none"
+                        className="w-full px-3 py-2 rounded-lg border border-white/15 bg-black/70 text-white"
                       />
                     </label>
 
                     <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                       {bioLinksDraft.map((item, idx) => (
-                        <div
-                          key={item.id}
-                          className="p-3 rounded-lg border border-stone-800 bg-black/60 space-y-2 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] text-stone-400">
-                              Link #{idx + 1}
-                            </span>
+                        <div key={item.id} className="p-3 rounded-xl border border-white/10 bg-black/50 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] text-slate-400">Link #{idx + 1}</span>
                             <div className="flex items-center gap-2">
                               <select
                                 value={item.icon}
@@ -1701,7 +2400,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                     prev.map((row, rIdx) => (rIdx === idx ? { ...row, icon } : row))
                                   );
                                 }}
-                                className="px-2 py-1 rounded border border-stone-800 bg-stone-950 text-stone-200 text-[11px]"
+                                className="px-2 py-1 rounded border border-white/15 bg-black text-slate-200 text-[11px]"
                               >
                                 <option value="game">Game</option>
                                 <option value="download">Download</option>
@@ -1713,17 +2412,13 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                               </select>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setBioLinksDraft((prev) => prev.filter((_, rIdx) => rIdx !== idx))
-                                }
-                                className="p-1 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer"
-                                title="Remove link"
+                                onClick={() => setBioLinksDraft((prev) => prev.filter((_, rIdx) => rIdx !== idx))}
+                                className="p-1 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </div>
-
                           <div className="grid sm:grid-cols-2 gap-2">
                             <input
                               type="text"
@@ -1734,9 +2429,8 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                   prev.map((row, rIdx) => (rIdx === idx ? { ...row, label } : row))
                                 );
                               }}
-                              placeholder="Button Title"
                               maxLength={60}
-                              className="px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-100"
+                              className="px-2.5 py-1.5 rounded border border-white/15 bg-black text-white"
                             />
                             <input
                               type="text"
@@ -1747,9 +2441,8 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                   prev.map((row, rIdx) => (rIdx === idx ? { ...row, subtitle } : row))
                                 );
                               }}
-                              placeholder="Short subtitle"
                               maxLength={100}
-                              className="px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-300"
+                              className="px-2.5 py-1.5 rounded border border-white/15 bg-black text-slate-300"
                             />
                           </div>
                           <input
@@ -1761,15 +2454,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                 prev.map((row, rIdx) => (rIdx === idx ? { ...row, url } : row))
                               );
                             }}
-                            placeholder="https://... or #play-game / #install-app / #trailer"
                             maxLength={400}
-                            className="w-full px-2.5 py-1.5 rounded border border-stone-800 bg-stone-950 text-stone-200 font-mono text-[11px]"
+                            className="w-full px-2.5 py-1.5 rounded border border-white/15 bg-black text-slate-200 font-mono text-[11px]"
                           />
                         </div>
                       ))}
                     </div>
 
-                    <div className="pt-2 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -1781,14 +2473,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                           setBioTaglineDraft(DEFAULT_SHOWCASE_CONFIG.bioTagline);
                           setBioLinksDraft(DEFAULT_SHOWCASE_CONFIG.bioLinks);
                         }}
-                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-white/15 text-slate-300 text-xs cursor-pointer"
                       >
                         Reset Defaults
                       </button>
                       <button
                         type="submit"
                         disabled={savingShowcase}
-                        className="px-5 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                        className="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
                       >
                         {savingShowcase ? 'Publishing...' : 'Save Trailer & Bio'}
                       </button>
@@ -1796,225 +2488,12 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                   </div>
                 </div>
               </form>
-            ) : activeTab === 'apps' ? (
-              <div className="space-y-5">
-                {appsSaveErr && (
-                  <div className="p-3 rounded-lg border border-red-700/70 bg-red-950/50 text-xs text-red-200">
-                    {appsSaveErr}
-                  </div>
-                )}
-                {appsSaveMsg && (
-                  <div className="p-3 rounded-lg border border-emerald-700/70 bg-emerald-950/50 text-xs text-emerald-200">
-                    {appsSaveMsg}
-                  </div>
-                )}
-
-                <div className="grid lg:grid-cols-12 gap-5">
-                  {/* Add App & PWA Download Link Form */}
-                  <form
-                    onSubmit={(e) => void handleAddAndPublishStudioApp(e)}
-                    className="lg:col-span-6 rounded-xl border border-stone-800 bg-stone-950/80 p-5 space-y-4"
-                  >
-                    <div className="border-b border-stone-800 pb-3">
-                      <h3 className="text-base font-serif font-bold text-white flex items-center gap-2">
-                        <Plus className="w-4 h-4 text-sky-400" />
-                        <span>Add App &amp; PWA Download Link</span>
-                      </h3>
-                      <p className="text-xs text-stone-400 mt-0.5">
-                        Paste any Strange Creation project link (AI, Game, Utility, Web App) to publish it to the main website with Open + PWA Install actions.
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 text-xs">
-                      <label className="block space-y-1">
-                        <span className="text-stone-300 font-medium">Project / App Link (URL) *</span>
-                        <input
-                          type="url"
-                          value={newAppUrl}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setNewAppUrl(val);
-                            if (!newAppName.trim()) {
-                              const guessed = guessAppNameFromUrl(val);
-                              if (guessed) setNewAppName(guessed);
-                            }
-                          }}
-                          placeholder="https://sl9156530176s7-pixel.github.io/my-app/"
-                          required
-                          maxLength={400}
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                        />
-                      </label>
-
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <label className="block space-y-1">
-                          <span className="text-stone-300 font-medium">App Name *</span>
-                          <input
-                            type="text"
-                            value={newAppName}
-                            onChange={(e) => setNewAppName(e.target.value)}
-                            placeholder="e.g. STRANGE 11"
-                            required
-                            maxLength={60}
-                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                          />
-                        </label>
-
-                        <label className="block space-y-1">
-                          <span className="text-stone-300 font-medium">App Category *</span>
-                          <select
-                            value={newAppCategory}
-                            onChange={(e) => setNewAppCategory(e.target.value as StudioAppCategory)}
-                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 focus:border-sky-500 focus:outline-none cursor-pointer"
-                          >
-                            <option value="ai">AI Assistant</option>
-                            <option value="game">3D / Web Game</option>
-                            <option value="web">Web App</option>
-                            <option value="utility">Utility &amp; Tool</option>
-                            <option value="creative">Creative Studio</option>
-                          </select>
-                        </label>
-                      </div>
-
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <label className="block space-y-1">
-                          <span className="text-stone-300 font-medium">Short Tagline</span>
-                          <input
-                            type="text"
-                            value={newAppTagline}
-                            onChange={(e) => setNewAppTagline(e.target.value)}
-                            placeholder="e.g. Smart Daily Companion"
-                            maxLength={100}
-                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                          />
-                        </label>
-
-                        <label className="block space-y-1">
-                          <span className="text-stone-300 font-medium">Platforms</span>
-                          <input
-                            type="text"
-                            value={newAppPlatform}
-                            onChange={(e) => setNewAppPlatform(e.target.value)}
-                            placeholder="Web, Android, iOS & PC"
-                            maxLength={60}
-                            className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                          />
-                        </label>
-                      </div>
-
-                      <label className="block space-y-1">
-                        <span className="text-stone-300 font-medium">
-                          PWA / Download Link (Optional — defaults to App Link)
-                        </span>
-                        <input
-                          type="text"
-                          value={newAppPwaUrl}
-                          onChange={(e) => setNewAppPwaUrl(e.target.value)}
-                          placeholder="Leave blank to install App Link as PWA, or paste custom download link"
-                          maxLength={400}
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 font-mono placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                        />
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-stone-300 font-medium">Description</span>
-                        <textarea
-                          rows={2}
-                          value={newAppDescription}
-                          onChange={(e) => setNewAppDescription(e.target.value)}
-                          placeholder="What does this app do?"
-                          maxLength={280}
-                          className="w-full px-3.5 py-2 rounded-lg border border-stone-800 bg-black text-stone-100 placeholder:text-stone-600 focus:border-sky-500 focus:outline-none"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="pt-1 flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={savingApps}
-                        className="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
-                      >
-                        {savingApps ? 'Publishing...' : 'Add App & Publish'}
-                      </button>
-                    </div>
-                  </form>
-
-                  {/* Published Apps List */}
-                  <div className="lg:col-span-6 rounded-xl border border-stone-800 bg-stone-950/80 p-5 space-y-4">
-                    <div className="flex items-center justify-between border-b border-stone-800 pb-3">
-                      <div>
-                        <h3 className="text-base font-serif font-bold text-white">
-                          Published Studio Catalog ({studioAppsDraft.length}/12)
-                        </h3>
-                        <p className="text-xs text-stone-400">
-                          Shown live on the Strange Creation homepage.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={savingApps}
-                        onClick={() =>
-                          void handleSaveAppsOrderOrDelete(
-                            DEFAULT_STUDIO_APPS,
-                            'Studio catalog reset to default releases.'
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg border border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs cursor-pointer disabled:opacity-50"
-                      >
-                        Reset Defaults
-                      </button>
-                    </div>
-
-                    <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-                      {studioAppsDraft.map((app) => (
-                        <div
-                          key={app.id}
-                          className="p-3.5 rounded-lg border border-stone-800 bg-black/60 flex items-start justify-between gap-3 text-xs"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-serif font-bold text-sm text-white">
-                                {app.name}
-                              </span>
-                              <span className="font-mono text-[11px] text-sky-400">
-                                {formatCategoryLabel(app.category)}
-                              </span>
-                            </div>
-                            {app.tagline && (
-                              <div className="text-stone-300">{app.tagline}</div>
-                            )}
-                            <div className="font-mono text-[11px] text-stone-500 truncate">
-                              {app.appUrl}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={savingApps || studioAppsDraft.length <= 1}
-                            onClick={() =>
-                              void handleSaveAppsOrderOrDelete(
-                                studioAppsDraft.filter((row) => row.id !== app.id),
-                                `Removed "${app.name}" from catalog.`
-                              )
-                            }
-                            className="p-1.5 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer disabled:opacity-35 shrink-0"
-                            title="Remove app from catalog"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
             ) : loadingData ? (
-              <div className="py-12 text-center text-xs text-stone-400">
+              <div className="py-12 text-center text-xs text-slate-400">
                 Loading real-time Firestore records...
               </div>
             ) : activeTab === 'live' ? (
               <div className="space-y-3">
-                {/* Sub-filters */}
                 <div className="flex flex-wrap gap-2 text-xs">
                   {(
                     [
@@ -2029,10 +2508,10 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                       key={f.id}
                       type="button"
                       onClick={() => setDeviceFilter(f.id)}
-                      className={`px-3 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                      className={`px-3 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
                         deviceFilter === f.id
-                          ? 'bg-stone-100 text-black border-white font-bold'
-                          : 'bg-stone-900/80 border-stone-800 text-stone-300 hover:border-stone-600'
+                          ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                          : 'bg-white/[0.04] border-white/10 text-slate-300'
                       }`}
                     >
                       {f.label}
@@ -2041,14 +2520,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                 </div>
 
                 {filteredLiveDevices.length === 0 ? (
-                  <div className="rounded-xl border border-stone-800 bg-stone-950/60 p-10 text-center text-xs sm:text-sm text-stone-400">
-                    No matching live devices found yet. Visitors opening the website or installed PWA while online appear here in real time.
+                  <div className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-10 text-center text-xs sm:text-sm text-slate-400">
+                    No matching live devices found yet.
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-stone-800 overflow-x-auto bg-stone-950/60">
+                  <div className="rounded-xl border border-white/10 overflow-x-auto bg-[#0B1224]/70">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-stone-800 bg-stone-900/60 text-stone-400 font-mono uppercase text-[11px]">
+                        <tr className="border-b border-white/10 bg-black/40 text-slate-400 font-mono uppercase text-[11px]">
                           <th className="py-3 px-4">Live Status</th>
                           <th className="py-3 px-4">Player / Device</th>
                           <th className="py-3 px-4">Platform &amp; Browser</th>
@@ -2058,45 +2537,44 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                           <th className="py-3 px-4 text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-stone-800/70">
+                      <tbody className="divide-y divide-white/10">
                         {filteredLiveDevices.map((d) => {
                           const isOnline = nowMs - d.lastSeenAtMs <= ONLINE_WINDOW_MS;
                           return (
-                            <tr key={d.id} className="hover:bg-stone-900/40">
+                            <tr key={d.id} className="hover:bg-white/[0.03]">
                               <td className="py-3 px-4 whitespace-nowrap">
                                 {isOnline ? (
                                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-600/60 text-emerald-300 text-[11px] font-mono">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                                    LIVE • {formatScreenLabel(d.currentScreen)}
+                                    LIVE · {formatScreenLabel(d.currentScreen)}
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-stone-400 text-[11px] font-mono">
+                                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-white/15 text-slate-400 text-[11px] font-mono">
                                     Offline ({formatScreenLabel(d.currentScreen)})
                                   </span>
                                 )}
                               </td>
                               <td className="py-3 px-4">
-                                <div className="font-semibold text-stone-100">
-                                  {d.playerTag ? d.playerTag : <span className="text-stone-400">Anonymous Player</span>}
+                                <div className="font-semibold text-white">
+                                  {d.playerTag ? d.playerTag : <span className="text-slate-400">Anonymous Player</span>}
                                 </div>
-                                <div className="font-mono text-[11px] text-stone-500">
-                                  {d.deviceClientId.slice(0, 14)} • v{d.appVersion}
+                                <div className="font-mono text-[11px] text-slate-500">
+                                  {d.deviceClientId.slice(0, 14)} · v{d.appVersion}
                                 </div>
                               </td>
                               <td className="py-3 px-4 space-y-1">
                                 <div>
                                   <PlatformBadge platform={d.platform} />
                                 </div>
-                                <div className="text-stone-400 text-[11px]">{d.browser}</div>
+                                <div className="text-slate-400 text-[11px]">{d.browser}</div>
                               </td>
                               <td className="py-3 px-4">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {d.isInstalled || d.isStandalone ? (
-                                    <span className="px-2 py-0.5 rounded bg-red-950/70 border border-red-700/60 text-red-200 text-[11px] font-mono">
+                                    <span className="px-2 py-0.5 rounded bg-sky-950/70 border border-sky-700/60 text-sky-200 text-[11px] font-mono">
                                       {d.isStandalone ? 'Installed App' : 'Installed'}
                                     </span>
                                   ) : (
-                                    <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-800 text-stone-400 text-[11px] font-mono">
+                                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-white/10 text-slate-400 text-[11px] font-mono">
                                       Browser
                                     </span>
                                   )}
@@ -2108,10 +2586,10 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                   )}
                                 </div>
                               </td>
-                              <td className="py-3 px-4 font-mono text-stone-300 whitespace-nowrap">
+                              <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap tabular-nums">
                                 {d.gamesPlayed} Runs / {d.escapesCount} Esc
                               </td>
-                              <td className="py-3 px-4 text-stone-400 whitespace-nowrap">
+                              <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
                                 {formatRelativeAgo(d.lastSeenAtMs, nowMs)}
                               </td>
                               <td className="py-3 px-4 text-right">
@@ -2119,8 +2597,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                   type="button"
                                   onClick={() => void handleDelete('liveDevices', d.id)}
                                   disabled={deletingId === d.id}
-                                  className="p-1.5 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer disabled:opacity-40"
-                                  title="Remove device record"
+                                  className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer disabled:opacity-40"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -2136,25 +2613,25 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
             ) : activeTab === 'downloads' ? (
               <div className="space-y-3">
                 {/* Total Downloader Number Summary Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-800/50 bg-red-950/20 px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/40 bg-sky-950/20 px-4 py-3 text-xs">
                   <div className="flex items-baseline gap-2.5">
-                    <span className="text-stone-300 font-medium">Total Downloader Number:</span>
-                    <span className="text-xl font-serif font-bold text-white tabular-nums">
+                    <span className="text-slate-200 font-medium">Total Downloaders:</span>
+                    <span className="text-2xl font-display font-bold text-white tabular-nums">
                       {stats.totalDownloadersCount}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-stone-300">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-300 tabular-nums">
                     <span className="text-emerald-300">Confirmed: {stats.confirmedDownloadersCount}</span>
-                    <span className="text-stone-600">·</span>
+                    <span className="text-slate-600">·</span>
                     <span className="text-amber-200">Click-Only: {stats.clickedOnlyDownloadersCount}</span>
-                    <span className="text-stone-600">·</span>
+                    <span className="text-slate-600">·</span>
                     <span>Android: {stats.downloadersAndroid}</span>
-                    <span className="text-stone-600">·</span>
+                    <span className="text-slate-600">·</span>
                     <span>iPhone/iPad: {stats.downloadersIos}</span>
-                    <span className="text-stone-600">·</span>
+                    <span className="text-slate-600">·</span>
                     <span>Desktop: {stats.downloadersDesktop}</span>
-                    <span className="text-stone-600">·</span>
-                    <span className="text-stone-400">Events: {downloads.length}</span>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-400">Events: {downloads.length}</span>
                   </div>
                 </div>
 
@@ -2163,41 +2640,41 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                     <button
                       type="button"
                       onClick={() => setDownloaderView('unique')}
-                      className={`px-3 py-1 rounded-full border text-[11px] font-medium cursor-pointer ${
+                      className={`px-3 py-1 rounded-lg border text-[11px] font-medium cursor-pointer ${
                         downloaderView === 'unique'
-                          ? 'bg-stone-100 text-black border-white font-bold'
-                          : 'bg-stone-900 border-stone-800 text-stone-300'
+                          ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                          : 'bg-white/[0.04] border-white/10 text-slate-300'
                       }`}
                     >
-                      Unique Downloaders ({uniqueDownloaders.length})
+                      All Unique Downloaders ({uniqueDownloaders.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setDownloaderView('events')}
-                      className={`px-3 py-1 rounded-full border text-[11px] font-medium cursor-pointer ${
+                      className={`px-3 py-1 rounded-lg border text-[11px] font-medium cursor-pointer ${
                         downloaderView === 'events'
-                          ? 'bg-stone-100 text-black border-white font-bold'
-                          : 'bg-stone-900 border-stone-800 text-stone-300'
+                          ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                          : 'bg-white/[0.04] border-white/10 text-slate-300'
                       }`}
                     >
                       All Install Event Logs ({downloads.length})
                     </button>
                   </div>
-                  <span className="text-[11px] text-stone-400">
-                    Deduplicates repeat launches so 1 player counts accurately once.
+                  <span className="text-[11px] text-slate-400">
+                    Combines confirmed installs &amp; launches across Android, iOS, and PC.
                   </span>
                 </div>
 
                 {downloaderView === 'unique' ? (
                   filteredUniqueDownloaders.length === 0 ? (
-                    <div className="rounded-xl border border-stone-800 bg-stone-950/60 p-10 text-center text-xs sm:text-sm text-stone-400">
-                      No downloaders recorded yet. Once visitors install the PWA or launch the installed app while online, they appear here automatically.
+                    <div className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-10 text-center text-xs sm:text-sm text-slate-400">
+                      No downloaders recorded yet. Once visitors install or launch the app, they appear here in real time.
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-stone-800 overflow-x-auto bg-stone-950/60">
+                    <div className="rounded-xl border border-white/10 overflow-x-auto bg-[#0B1224]/70">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-stone-800 bg-stone-900/60 text-stone-400 font-mono uppercase text-[11px]">
+                          <tr className="border-b border-white/10 bg-black/40 text-slate-400 font-mono uppercase text-[11px]">
                             <th className="py-3 px-4">#</th>
                             <th className="py-3 px-4">Platform</th>
                             <th className="py-3 px-4">Status</th>
@@ -2208,12 +2685,10 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                             <th className="py-3 px-4">Latest Activity</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-stone-800/70">
+                        <tbody className="divide-y divide-white/10">
                           {filteredUniqueDownloaders.map((row, idx) => (
-                            <tr key={row.deviceClientId} className="hover:bg-stone-900/40">
-                              <td className="py-3 px-4 font-mono text-stone-400 tabular-nums">
-                                #{idx + 1}
-                              </td>
+                            <tr key={row.deviceClientId} className="hover:bg-white/[0.03]">
+                              <td className="py-3 px-4 font-mono text-slate-400 tabular-nums">#{idx + 1}</td>
                               <td className="py-3 px-4">
                                 <PlatformBadge platform={row.platform} />
                               </td>
@@ -2228,21 +2703,21 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                   </span>
                                 )}
                               </td>
-                              <td className="py-3 px-4 text-stone-300">{row.browser}</td>
-                              <td className="py-3 px-4 font-mono text-stone-300 text-[11px]">
+                              <td className="py-3 px-4 text-slate-300">{row.browser}</td>
+                              <td className="py-3 px-4 font-mono text-slate-300 text-[11px]">
                                 {row.playerTag && (
                                   <span className="text-amber-300 font-sans font-semibold mr-1.5">
                                     {row.playerTag}
                                   </span>
                                 )}
-                                <span className="text-stone-400">{row.deviceClientId.slice(0, 14)}</span>
+                                <span className="text-slate-400">{row.deviceClientId.slice(0, 14)}</span>
                                 {row.isOnline && (
                                   <span className="ml-1.5 text-emerald-400 font-bold">● LIVE</span>
                                 )}
                               </td>
-                              <td className="py-3 px-4 font-mono text-stone-400">{row.eventCount}</td>
-                              <td className="py-3 px-4 font-mono text-stone-300">v{row.appVersion}</td>
-                              <td className="py-3 px-4 text-stone-400 whitespace-nowrap">
+                              <td className="py-3 px-4 font-mono text-slate-400 tabular-nums">{row.eventCount}</td>
+                              <td className="py-3 px-4 font-mono text-slate-300">v{row.appVersion}</td>
+                              <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
                                 {formatTimestamp(row.latestAtMs)}
                               </td>
                             </tr>
@@ -2252,14 +2727,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                     </div>
                   )
                 ) : filteredDownloadEvents.length === 0 ? (
-                  <div className="rounded-xl border border-stone-800 bg-stone-950/60 p-10 text-center text-xs sm:text-sm text-stone-400">
+                  <div className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-10 text-center text-xs sm:text-sm text-slate-400">
                     No raw download event logs recorded yet.
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-stone-800 overflow-x-auto bg-stone-950/60">
+                  <div className="rounded-xl border border-white/10 overflow-x-auto bg-[#0B1224]/70">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-stone-800 bg-stone-900/60 text-stone-400 font-mono uppercase text-[11px]">
+                        <tr className="border-b border-white/10 bg-black/40 text-slate-400 font-mono uppercase text-[11px]">
                           <th className="py-3 px-4">#</th>
                           <th className="py-3 px-4">Platform</th>
                           <th className="py-3 px-4">Event</th>
@@ -2270,16 +2745,14 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                           <th className="py-3 px-4 text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-stone-800/70">
+                      <tbody className="divide-y divide-white/10">
                         {filteredDownloadEvents.map((row, idx) => (
-                          <tr key={row.id} className="hover:bg-stone-900/40">
-                            <td className="py-3 px-4 font-mono text-stone-400 tabular-nums">
-                              #{idx + 1}
-                            </td>
+                          <tr key={row.id} className="hover:bg-white/[0.03]">
+                            <td className="py-3 px-4 font-mono text-slate-400 tabular-nums">#{idx + 1}</td>
                             <td className="py-3 px-4">
                               <PlatformBadge platform={row.platform} />
                             </td>
-                            <td className="py-3 px-4 font-medium text-stone-200">
+                            <td className="py-3 px-4 font-medium text-slate-200">
                               {formatInstallType(row.installType)}
                               {row.playerTag && (
                                 <span className="ml-2 text-amber-300 font-mono text-[11px]">
@@ -2287,12 +2760,12 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-stone-300">{row.browser}</td>
-                            <td className="py-3 px-4 font-mono text-stone-400 text-[11px]">
+                            <td className="py-3 px-4 text-slate-300">{row.browser}</td>
+                            <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">
                               {row.deviceClientId.slice(0, 14)}
                             </td>
-                            <td className="py-3 px-4 font-mono text-stone-300">v{row.appVersion}</td>
-                            <td className="py-3 px-4 text-stone-400 whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono text-slate-300">v{row.appVersion}</td>
+                            <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
                               {formatTimestamp(row.createdAtMs)}
                             </td>
                             <td className="py-3 px-4 text-right">
@@ -2300,8 +2773,7 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                                 type="button"
                                 onClick={() => void handleDelete('downloads', row.id)}
                                 disabled={deletingId === row.id}
-                                className="p-1.5 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer disabled:opacity-40"
-                                title="Remove entry"
+                                className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer disabled:opacity-40"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -2314,110 +2786,66 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
                 )}
               </div>
             ) : (
-              /* Likes & Player Ratings Tab */
               <div className="space-y-6">
-                {/* Live Likes Section */}
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-serif font-bold text-white inline-flex items-center gap-2">
-                      <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
-                      <span>All Live Likes ({stats.totalLikes} Total • {filteredLikedDevices.length} Matching Devices)</span>
-                    </h3>
-                  </div>
-
+                  <h3 className="text-sm font-display font-bold text-white inline-flex items-center gap-2">
+                    <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                    <span>All Live Likes ({stats.totalLikes} Total · {filteredLikedDevices.length} Matching Devices)</span>
+                  </h3>
                   {filteredLikedDevices.length === 0 ? (
-                    <div className="rounded-xl border border-stone-800 bg-stone-950/60 p-6 text-center text-xs text-stone-400">
-                      No device Like records match this filter yet. Players clicking the Like ❤️ button on the website or main menu appear here immediately.
+                    <div className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-6 text-center text-xs text-slate-400">
+                      No matching device likes yet.
                     </div>
                   ) : (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {filteredLikedDevices.map((d) => {
-                        const isOnline = nowMs - d.lastSeenAtMs <= ONLINE_WINDOW_MS;
-                        return (
-                          <div
-                            key={d.id}
-                            className="rounded-xl border border-rose-900/50 bg-rose-950/15 p-3.5 flex items-start justify-between gap-2 text-xs"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0" />
-                                <span className="font-semibold text-white">
-                                  {d.playerTag || 'Kalapur Fan'}
-                                </span>
-                                {isOnline && (
-                                  <span className="text-[10px] font-mono text-emerald-400">● LIVE</span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <PlatformBadge platform={d.platform} />
-                                <span className="text-stone-400">{d.browser}</span>
-                              </div>
-                              <div className="text-[11px] font-mono text-stone-500">
-                                {d.deviceClientId.slice(0, 12)} • {d.gamesPlayed} Runs •{' '}
-                                {formatRelativeAgo(d.lastSeenAtMs, nowMs)}
-                              </div>
-                            </div>
+                      {filteredLikedDevices.map((d) => (
+                        <div
+                          key={d.id}
+                          className="rounded-xl border border-rose-500/30 bg-rose-950/15 p-3.5 space-y-1 text-xs"
+                        >
+                          <div className="font-semibold text-white">{d.playerTag || 'Studio Fan'}</div>
+                          <div className="flex items-center gap-2">
+                            <PlatformBadge platform={d.platform} />
+                            <span className="text-slate-400">{d.browser}</span>
                           </div>
-                        );
-                      })}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
 
-                {/* Star Ratings Section */}
-                <div className="space-y-3 border-t border-stone-800 pt-5">
-                  <h3 className="text-sm font-serif font-bold text-white inline-flex items-center gap-2">
+                <div className="space-y-3 border-t border-white/10 pt-5">
+                  <h3 className="text-sm font-display font-bold text-white inline-flex items-center gap-2">
                     <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <span>Player Star Ratings &amp; Reviews ({filteredRatings.length})</span>
+                    <span>Star Ratings &amp; Reviews ({filteredRatings.length})</span>
                   </h3>
-
                   {filteredRatings.length === 0 ? (
-                    <div className="rounded-xl border border-stone-800 bg-stone-950/60 p-8 text-center text-xs sm:text-sm text-stone-400">
-                      No player ratings synced yet. Ratings submitted via Rate Us while online appear here automatically.
+                    <div className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-8 text-center text-xs text-slate-400">
+                      No ratings synced yet.
                     </div>
                   ) : (
                     <div className="space-y-3">
                       {filteredRatings.map((row) => (
                         <div
                           key={row.id}
-                          className="rounded-xl border border-stone-800 bg-stone-950/70 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                          className="rounded-xl border border-white/10 bg-[#0B1224]/70 p-4 flex items-start justify-between gap-3 text-xs"
                         >
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2.5">
-                              <div className="flex items-center gap-0.5">
-                                {[1, 2, 3, 4, 5].map((n) => (
-                                  <Star
-                                    key={n}
-                                    className={`w-4 h-4 ${
-                                      n <= row.stars
-                                        ? 'text-amber-400 fill-amber-400'
-                                        : 'text-stone-700'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-amber-300 font-bold">{row.stars}/5 ★</span>
+                              <span className="text-white font-semibold">{row.playerTag || 'Anonymous'}</span>
                               <PlatformBadge platform={row.platform} />
-                              {row.playerTag && (
-                                <span className="text-xs font-semibold text-amber-200">
-                                  {row.playerTag}
-                                </span>
-                              )}
-                              <span className="text-[11px] font-mono text-stone-500">
-                                v{row.appVersion} • {formatTimestamp(row.createdAtMs)}
-                              </span>
                             </div>
-                            <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">
-                              {row.comment ? row.comment : <span className="text-stone-500 italic">No written comment</span>}
-                            </p>
+                            <p className="text-slate-300">{row.comment || 'No comment'}</p>
+                            <div className="text-[11px] text-slate-500">{formatTimestamp(row.createdAtMs)}</div>
                           </div>
                           <button
                             type="button"
                             onClick={() => void handleDelete('ratings', row.id)}
                             disabled={deletingId === row.id}
-                            className="self-start p-1.5 rounded hover:bg-red-950 text-stone-500 hover:text-red-400 cursor-pointer disabled:opacity-40"
-                            title="Delete review"
+                            className="p-1.5 rounded hover:bg-red-950 text-slate-500 hover:text-red-400 cursor-pointer"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ))}
@@ -2436,13 +2864,13 @@ const OwnerDashboardContent: React.FC<{ onClose: () => void; initialTab?: Dashbo
 export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   open,
   onClose,
-  initialTab = 'live',
+  initialTab = 'downloads',
 }) => {
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="Strange Creation Owner Dashboard"

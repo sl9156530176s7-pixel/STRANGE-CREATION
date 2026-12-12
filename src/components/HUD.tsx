@@ -286,9 +286,23 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
     }, 250);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (gameState.isGameOver || gameState.isVictory || gameState.isDayTransitioning) {
+        return;
+      }
       // 'M' toggles the horror background song
       if (e.code === 'KeyM' && !e.repeat) {
         const next = soundManager.toggleSong();
+        gameState.saveSettings({ songEnabled: next });
         gameState.showSubtitle(next ? "Horror Song: ON ('Count the Doors')" : "Horror Song: OFF", 2500);
       }
       // 'H' toggles the What To Do Mission Guide
@@ -617,6 +631,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
           <button
             onClick={() => {
               const next = soundManager.toggleSong();
+              gameState.saveSettings({ songEnabled: next });
               gameState.showSubtitle(next ? "Horror Song: ON ('Count the Doors')" : "Horror Song: OFF", 2500);
             }}
             title="Toggle Horror Song: Count the Doors (M)"
@@ -1562,7 +1577,7 @@ export const HUD: React.FC<HUDProps> = ({ currentInteractive, onPause, onPlayAga
                 </p>
               </div>
 
-              {/* Right: 3 Escape Routes Progress Checklist */}
+              {/* Right: 4 Escape Routes Progress Checklist */}
               <div className="space-y-2.5 text-xs font-sans">
                 {/* Route 1 */}
                 <div className="p-2.5 rounded border border-red-900/60 bg-red-950/20">

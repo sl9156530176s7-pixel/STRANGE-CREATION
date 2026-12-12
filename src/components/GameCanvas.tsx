@@ -8,7 +8,7 @@ import { soundManager } from '../audio/SoundManager';
 import { gameState } from '../game/gameState';
 
 interface GameCanvasProps {
-  mode: 'menu' | 'playing' | 'ending';
+  mode: 'menu' | 'playing' | 'paused' | 'ending';
   sessionKey: number;
   isContinueSession: boolean;
   onCatchPlayer: (killer: 'tatya' | 'ghost') => void;
@@ -142,6 +142,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const waterDripTimerRef = useRef(3.0);
   const lastAppliedSessionRef = useRef(0);
   const lastVillainTypeRef = useRef(gameState.settings.villainType);
+  const clearDecoysRef = useRef<(() => void) | null>(null);
+  const resetStunFlashRef = useRef<(() => void) | null>(null);
 
   // Live callback & mode refs so WebGL scene never tears down on mode transitions
   const modeRef = useRef(mode);
@@ -158,21 +160,42 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     onSaveProgress,
   };
 
-  // Sync mode transitions (audio, pointer lock, pending jumpscare cleanup)
+  // Sync mode transitions (audio, pointer lock, player pause lock, pending jumpscare cleanup)
   useEffect(() => {
+    const player = playerRef.current;
+    if (player) {
+      player.setPaused(mode !== 'playing');
+    }
+
     if (mode !== 'playing') {
       isJumpscaringRef.current = false;
+      killingGhostRef.current = null;
       if (catchTimeoutRef.current !== null) {
         clearTimeout(catchTimeoutRef.current);
         catchTimeoutRef.current = null;
       }
-      soundManager.stopTatyaTrack();
+      if (player) {
+        player.camera.fov = 74;
+        player.camera.rotation.z = 0;
+        player.camera.updateProjectionMatrix();
+        player.flashlight.visible = gameState.flashlightOn && gameState.flashlightBattery > 0;
+        player.flashlightBulb.visible = player.flashlight.visible;
+      }
+      soundManager.setHeartbeatRate(70, false);
+      soundManager.stopTatyaVoiceChant();
+      if (mode === 'paused') {
+        soundManager.pauseSongTrack();
+      } else {
+        soundManager.stopTatyaTrack();
+      }
       callbacksRef.current.onInteractiveChange(null);
       if (document.pointerLockElement) {
         document.exitPointerLock?.();
       }
     } else {
-      soundManager.startTatyaTrack();
+      if (soundManager.isSongEnabled) {
+        soundManager.startTatyaTrack();
+      }
     }
   }, [mode]);
 
@@ -185,10 +208,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     if (!scene || !player || !ghost) return;
 
     isJumpscaringRef.current = false;
+    killingGhostRef.current = null;
     if (catchTimeoutRef.current !== null) {
       clearTimeout(catchTimeoutRef.current);
       catchTimeoutRef.current = null;
     }
+    clearDecoysRef.current?.();
+    resetStunFlashRef.current?.();
     kitchenScaredRef.current = false;
     whisperTimerRef.current = 7.0;
 
@@ -204,12 +230,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     }
 
     lastAppliedSessionRef.current = sessionKey;
+    player.setPaused(modeRef.current !== 'playing');
     player.setPosition(gameState.checkpointPos, gameState.checkpointRot);
     ghost.resetToStart();
     ghost.updateVillainModel();
     secondaryGhostRef.current?.resetToStart();
     secondaryGhostRef.current?.updateVillainModel();
-    soundManager.startTatyaTrack();
+    soundManager.setHeartbeatRate(70, false);
+    soundManager.stopTatyaVoiceChant();
+    if (soundManager.isSongEnabled) {
+      soundManager.startTatyaTrack();
+    }
     soundManager.setMusicMood('explore');
   }, [sessionKey, isContinueSession]);
 
@@ -405,11 +436,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       activeDecoys.push({ mesh, vel, landed: false, age: 0 });
     };
     window.addEventListener('kalapur:throwDecoy', handleThrowDecoy);
+    clearDecoysRef.current = () => {
+      for (let i = activeDecoys.length - 1; i >= 0; i--) {
+        scene.remove(activeDecoys[i].mesh);
+      }
+      activeDecoys.length = 0;
+    };
 
     // Sacred Vibhuti Stun Flash Light & Villain Stun Handler
     const stunFlashLight = new THREE.PointLight(0xfbbf24, 0, 14, 1.5);
     scene.add(stunFlashLight);
     let stunFlashTimer = 0;
+    resetStunFlashRef.current = () => {
+      stunFlashTimer = 0;
+      stunFlashLight.intensity = 0;
+    };
 
     const handleStunBlast = (ev: Event) => {
       const detail = (ev as CustomEvent<{ origin: [number, number, number] }>).detail;
@@ -494,7 +535,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       });
 
       const isLightMode = lightMode === 'light';
-      const isDarkPlaying = !isLightMode && sceneMode === 'playing';
+      const isDarkPlaying = !isLightMode && (sceneMode === 'playing' || sceneMode === 'paused');
 
       if (isLightMode) {
         // LIGHT MODE: All lights on, bright architectural illumination, no dark corners
@@ -608,7 +649,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       const activeHouse = houseDataRef.current || houseData;
       const isLightMode = lightingMode === 'light';
-      const isDarkPlaying = !isLightMode && currentMode === 'playing';
+      const isDarkPlaying = !isLightMode && (currentMode === 'playing' || currentMode === 'paused');
 
       // 1. Rain Animation (scaled seamlessly to quality preset)
       const activeRainCount = Math.floor(
@@ -920,7 +961,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               4200
             );
             setTimeout(() => {
-              gameState.screenGlitchIntensity = 0;
+              if (gameState.ghostState !== 'chase' && !isJumpscaringRef.current) {
+                gameState.screenGlitchIntensity = 0;
+              }
             }, 600);
           }
 
@@ -1205,6 +1248,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           player.camera.updateProjectionMatrix();
         }
 
+        ghost.updateVillainModel();
+        secondaryGhost.updateVillainModel();
+        renderer.render(scene, camera);
+      } else if (currentMode === 'paused') {
         ghost.updateVillainModel();
         secondaryGhost.updateVillainModel();
         renderer.render(scene, camera);

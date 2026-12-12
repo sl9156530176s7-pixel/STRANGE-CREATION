@@ -210,6 +210,12 @@ service cloud.firestore {
           'id',
           'name',
           'category',
+          'categoryLabel',
+          'status',
+          'developer',
+          'founder',
+          'thumbnailUrl',
+          'features',
           'tagline',
           'description',
           'appUrl',
@@ -219,9 +225,15 @@ service cloud.firestore {
         ]) &&
         item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
         item.name is string && item.name.size() >= 1 && item.name.size() <= 60 &&
-        item.category is string && item.category in ['game', 'ai', 'utility', 'web', 'creative'] &&
+        item.category is string && item.category in ['game', 'ai', 'utility', 'web', 'creative', 'experimental'] &&
+        (!('categoryLabel' in item) || (item.categoryLabel is string && item.categoryLabel.size() <= 60)) &&
+        (!('status' in item) || (item.status is string && item.status in ['published', 'coming_soon', 'in_development'])) &&
+        (!('developer' in item) || (item.developer is string && item.developer.size() <= 60)) &&
+        (!('founder' in item) || (item.founder is string && item.founder.size() <= 80)) &&
+        (!('thumbnailUrl' in item) || (item.thumbnailUrl is string && item.thumbnailUrl.size() <= 70000 && (item.thumbnailUrl == '' || item.thumbnailUrl.matches('^(https?://|/|data:image/(jpeg|jpg|png|webp);base64,).+')))) &&
+        (!('features' in item) || (item.features is list && item.features.size() <= 8 && (item.features.size() == 0 || (item.features[0] is string && item.features[0].size() <= 140)))) &&
         item.tagline is string && item.tagline.size() <= 100 &&
-        item.description is string && item.description.size() <= 280 &&
+        item.description is string && item.description.size() <= 360 &&
         item.appUrl is string && item.appUrl.size() >= 1 && item.appUrl.size() <= 400 &&
         item.appUrl.matches('^(https?://|/|#).+') &&
         item.pwaDownloadUrl is string && item.pwaDownloadUrl.size() <= 400 &&
@@ -237,6 +249,50 @@ service cloud.firestore {
         data.apps.size() <= 12 &&
         (data.apps.size() == 0 || isValidStudioAppItem(data.apps[0])) &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncementItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'title', 'body', 'dateLabel', 'badge']) &&
+        item.keys().hasOnly(['id', 'title', 'body', 'dateLabel', 'badge', 'linkUrl']) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 40 &&
+        item.title is string && item.title.size() >= 1 && item.title.size() <= 100 &&
+        item.body is string && item.body.size() >= 1 && item.body.size() <= 300 &&
+        item.dateLabel is string && item.dateLabel.size() <= 40 &&
+        item.badge is string && item.badge.size() <= 32 &&
+        (!('linkUrl' in item) || (item.linkUrl is string && item.linkUrl.size() <= 400 && (item.linkUrl == '' || item.linkUrl.matches('^(https?://|/|#).+'))));
+    }
+
+    function isValidAnnouncementsConfig(data) {
+      return data.keys().hasAll(['items', 'updatedAt']) &&
+        data.keys().hasOnly(['items', 'updatedAt']) &&
+        data.items is list &&
+        data.items.size() <= 8 &&
+        (data.items.size() == 0 || isValidAnnouncementItem(data.items[0])) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll(['appId', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['appId', 'email', 'createdAt']) &&
+        data.appId is string && data.appId == 'strange-creation' &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 120 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['appId', 'name', 'email', 'subject', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['appId', 'name', 'email', 'subject', 'message', 'createdAt']) &&
+        data.appId is string && data.appId == 'strange-creation' &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 1000 &&
+        data.createdAt is timestamp;
     }
 
     function isValidLiveDevice(data) {
@@ -392,26 +448,50 @@ service cloud.firestore {
       allow delete: if isValidId(deviceId) && isAdmin();
     }
 
-    // 7. Site Config Collection (Public single-doc get for non-PII AdSense, Showcase & Studio Catalog; Owner-only writes)
+    // 7. Site Config Collection (Public single-doc get for non-PII AdSense, Showcase, Studio Catalog & Announcements; Owner-only writes)
     match /siteConfig/{configId} {
-      allow get: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps'];
+      allow get: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps', 'announcements'];
       allow list: if false;
       allow create: if isValidId(configId) &&
         isAdmin() &&
         incoming().updatedAt == request.time &&
         ((configId == 'monetization' && isValidMonetizationConfig(incoming())) ||
          (configId == 'showcase' && isValidShowcaseConfig(incoming())) ||
-         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())));
+         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())) ||
+         (configId == 'announcements' && isValidAnnouncementsConfig(incoming())));
       allow update: if isValidId(configId) &&
         isAdmin() &&
         incoming().updatedAt == request.time &&
         ((configId == 'monetization' && isValidMonetizationConfig(incoming())) ||
          (configId == 'showcase' && isValidShowcaseConfig(incoming())) ||
-         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())));
-      allow delete: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps'] && isAdmin();
+         (configId == 'studioApps' && isValidStudioAppsConfig(incoming())) ||
+         (configId == 'announcements' && isValidAnnouncementsConfig(incoming())));
+      allow delete: if isValidId(configId) && configId in ['monetization', 'showcase', 'studioApps', 'announcements'] && isAdmin();
     }
 
-    // 8. Public Global Counters (Single non-PII doc with strict bounded atomic deltas)
+    // 8. Newsletter Subscribers Collection (Public validated create; Owner-only read/list/delete for PII protection)
+    match /newsletterSubscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isOwnerEmail() && resource.data.appId == 'strange-creation';
+      allow create: if isValidId(subscriberId) &&
+        isValidNewsletterSubscriber(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // 9. Contact Messages Collection (Public validated create; Owner-only read/list/delete for PII protection)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isOwnerEmail() && resource.data.appId == 'strange-creation';
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 10. Public Global Counters (Single non-PII doc with strict bounded atomic deltas)
     match /siteStats/{statId} {
       allow get: if isValidId(statId) && statId == 'global';
       allow list: if false;

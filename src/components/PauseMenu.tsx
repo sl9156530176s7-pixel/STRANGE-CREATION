@@ -27,6 +27,10 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onSave, onMainMe
         key === 'sfxVolume' ? (value as number) : updated.sfxVolume
       );
     }
+
+    if (key === 'songEnabled') {
+      soundManager.setSongEnabled(Boolean(value));
+    }
   };
 
   const handleSaveClick = () => {
@@ -307,10 +311,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onSave, onMainMe
                   <span className="text-[10px] text-stone-500">"Count the Doors" background song</span>
                 </div>
                 <button
-                  onClick={() => {
-                    const next = soundManager.toggleSong();
-                    setSettings((s) => ({ ...s, songEnabled: next }));
-                  }}
+                  onClick={() => handleSettingChange('songEnabled', !settings.songEnabled)}
                   className={`px-3 py-1.5 rounded border cursor-pointer font-bold flex items-center gap-1.5 ${
                     settings.songEnabled
                       ? 'bg-amber-950/90 border-amber-500 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
@@ -404,7 +405,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onSave, onMainMe
               <div className="flex justify-between"><span className="text-stone-400">E</span><span>Interact / Hide / Secret Shelf / Breaker</span></div>
               <div className="flex justify-between"><span className="text-stone-400">G</span><span>Scatter Sacred Vibhuti (Stun Villain 9s)</span></div>
               <div className="flex justify-between"><span className="text-stone-400">Q</span><span>Throw Brass Decoy Lota (Lure Villain)</span></div>
-              <div className="flex justify-between"><span className="text-stone-400">Tab</span><span>Floor Blueprint Map &amp; 3 Escapes</span></div>
+              <div className="flex justify-between"><span className="text-stone-400">Tab</span><span>Floor Blueprint Map &amp; 4 Escapes</span></div>
               <div className="flex justify-between"><span className="text-stone-400">Shift</span><span>Sprint (Drains Stamina)</span></div>
               <div className="flex justify-between"><span className="text-stone-400">Space</span><span>Jump Over Obstacles</span></div>
               <div className="flex justify-between"><span className="text-stone-400">C</span><span>Crouch (Quiet)</span></div>

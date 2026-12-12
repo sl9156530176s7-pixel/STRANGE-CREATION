@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Cinzel", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -9,9 +10,47 @@
 @layer base {
   html,
   body {
-    background-color: #060810;
-    color: #f5f5f4;
+    background-color: #05070E;
+    color: #f1f5f9;
     font-family: var(--font-sans);
+  }
+}
+
+@keyframes cosmicDriftSlow {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.06);
+    opacity: 0.62;
+  }
+}
+
+@keyframes cosmicDriftReverse {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(-22px, 16px, 0) scale(1.05);
+    opacity: 0.55;
+  }
+}
+
+.cosmic-aura-blue {
+  animation: cosmicDriftSlow 16s ease-in-out infinite;
+}
+
+.cosmic-aura-violet {
+  animation: cosmicDriftReverse 19s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-aura-blue,
+  .cosmic-aura-violet,
+  .install-cta-pulse {
+    animation: none;
   }
 }
 

@@ -84,16 +84,16 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "revision": "e9d6f9d3d445c32c20ff72bb8b2d1002"
   }, {
     "url": "manifest.webmanifest",
-    "revision": "7df85475da5ff659a238c65d540cfccc"
+    "revision": "ff1afa8efdd33c832dcae1567be8619d"
   }, {
     "url": "manifest.json",
-    "revision": "7df85475da5ff659a238c65d540cfccc"
+    "revision": "ff1afa8efdd33c832dcae1567be8619d"
   }, {
     "url": "kalapur-cover.jpg",
     "revision": "5ee6d2402b0a0c5fd0e14d09e1a5ec20"
   }, {
     "url": "index.html",
-    "revision": "540d213661faf3984a94ecc20b08b5a2"
+    "revision": "cc49700d8ce35604aad08719e214d502"
   }, {
     "url": "favicon.svg",
     "revision": "d8334d4ff07ed925f40135fc3ffcc00c"
@@ -152,22 +152,28 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "url": "assets/vendor-three-B1xOUSJ0.js",
     "revision": null
   }, {
+    "url": "assets/studio_tools_cover_1797008090972-DEHfsyqI.jpg",
+    "revision": null
+  }, {
     "url": "assets/strange_creation_logo_1797007513575-D3fJB0be.jpg",
     "revision": null
   }, {
     "url": "assets/strange_creation_hero_banner_1797007514140-DAs2aDLv.jpg",
     "revision": null
   }, {
+    "url": "assets/strange_11_cover_1797008090407-CU1F8MVQ.jpg",
+    "revision": null
+  }, {
     "url": "assets/kalapur_official_logo_1793628694332-B4d8jVKw.jpg",
     "revision": null
   }, {
-    "url": "assets/index-zmvCvRRW.css",
+    "url": "assets/index-pbAsygXg.css",
     "revision": null
   }, {
-    "url": "assets/index-DhLPltR0.js",
+    "url": "assets/index-CDSH6V7I.js",
     "revision": null
   }, {
-    "url": "assets/GameCanvas-BYg1N4zk.js",
+    "url": "assets/GameCanvas-CYPAAH-e.js",
     "revision": null
   }, {
     "url": "assets/aistudio/image_62e2902e.png",

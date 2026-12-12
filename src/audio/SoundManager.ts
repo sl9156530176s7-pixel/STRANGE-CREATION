@@ -32,12 +32,33 @@ class SoundManager {
   // Heartbeat state
   private heartbeatTimer: number | null = null;
   private heartbeatRate = 70; // BPM
+  private heartbeatActive = false;
 
   // Settings
   public masterVolume = 0.8;
   public musicVolume = 0.7;
   public sfxVolume = 0.9;
   public isMuted = false;
+
+  private getAudioAssetBase(): string {
+    const raw = import.meta.env.BASE_URL || './';
+    if (!raw.startsWith('.')) {
+      return raw.endsWith('/') ? raw : `${raw}/`;
+    }
+    if (typeof window !== 'undefined') {
+      const pathname = window.location.pathname || '/';
+      if (pathname === '/STRANGE-CREATION-installer') {
+        return '/STRANGE-CREATION-installer/';
+      }
+      try {
+        const resolved = new URL('.', window.location.href).pathname;
+        return resolved.endsWith('/') ? resolved : `${resolved}/`;
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
 
   private initialized = false;
 
@@ -655,7 +676,7 @@ class SoundManager {
     }
 
     try {
-      this.songAudio = new Audio(`${import.meta.env.BASE_URL}assets/aistudio/Count_the_Doors_e8e142b1.mp3`);
+      this.songAudio = new Audio(`${this.getAudioAssetBase()}assets/aistudio/Count_the_Doors_e8e142b1.mp3`);
       this.songAudio.loop = true;
       this.songAudio.volume = this.isMuted || !this.isSongEnabled
         ? 0
@@ -697,23 +718,39 @@ class SoundManager {
   }
 
   public pauseSongTrack() {
+    this.tatyaSubDrone.forEach((osc) => {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        // already stopped
+      }
+    });
+    this.tatyaSubDrone = [];
+
     if (this.songAudio) {
       this.songAudio.pause();
     }
   }
 
-  public toggleSong(): boolean {
-    this.isSongEnabled = !this.isSongEnabled;
+  public setSongEnabled(enabled: boolean): boolean {
+    this.isSongEnabled = enabled;
     if (!this.isSongEnabled) {
-      this.pauseSongTrack();
+      this.stopSongTrack();
     } else {
       this.startSongTrack();
       if (this.songAudio) {
-        this.songAudio.volume = this.isMuted ? 0 : Math.max(0, Math.min(1, this.masterVolume * this.musicVolume * this.songCurrentVol));
+        this.songAudio.volume = this.isMuted
+          ? 0
+          : Math.max(0, Math.min(1, this.masterVolume * this.musicVolume * this.songCurrentVol));
         this.songAudio.play().catch(() => {});
       }
     }
     return this.isSongEnabled;
+  }
+
+  public toggleSong(): boolean {
+    return this.setSongEnabled(!this.isSongEnabled);
   }
 
   public setSongTrackVolume(vol: number) {
@@ -751,7 +788,7 @@ class SoundManager {
 
     try {
       if (!this.tatyaVoiceAudio) {
-        this.tatyaVoiceAudio = new Audio(`${import.meta.env.BASE_URL}assets/aistudio/Untitled_c0ca65a3.mp3`);
+        this.tatyaVoiceAudio = new Audio(`${this.getAudioAssetBase()}assets/aistudio/Untitled_c0ca65a3.mp3`);
       }
       // Calculate spatial loudness (closer = louder, 0 distanceFactor = full 1.0)
       const volume = Math.max(0.15, Math.min(1.0, (1 - distanceFactor) * 1.2));
@@ -1334,8 +1371,9 @@ class SoundManager {
 
   // Dynamic Heartbeat System
   public setHeartbeatRate(bpm: number, active = true) {
-    this.heartbeatRate = bpm;
     if (!active) {
+      this.heartbeatActive = false;
+      this.heartbeatRate = bpm;
       if (this.heartbeatTimer) {
         clearInterval(this.heartbeatTimer);
         this.heartbeatTimer = null;
@@ -1343,7 +1381,17 @@ class SoundManager {
       return;
     }
 
+    if (this.heartbeatActive && this.heartbeatRate === bpm && this.heartbeatTimer !== null) {
+      return;
+    }
+
+    const wasInactive = !this.heartbeatActive;
+    this.heartbeatActive = true;
+    this.heartbeatRate = bpm;
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (wasInactive) {
+      this.triggerHeartbeatPulse();
+    }
     const intervalMs = (60 / this.heartbeatRate) * 1000;
     this.heartbeatTimer = window.setInterval(() => {
       this.triggerHeartbeatPulse();
@@ -1755,7 +1803,13 @@ class SoundManager {
 
   public dispose() {
     this.stopDrone();
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.stopSongTrack();
+    this.stopTatyaVoiceChant();
+    this.heartbeatActive = false;
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     if (this.ctx && this.ctx.state !== 'closed') {
       this.ctx.close();
     }

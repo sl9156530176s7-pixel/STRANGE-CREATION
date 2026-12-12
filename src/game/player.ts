@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gameState } from './gameState';
+import { gameState, DIARY_LORE } from './gameState';
 import { soundManager } from '../audio/SoundManager';
 import { InteractiveObject, getMansionFloorHeight } from './houseGeometry';
 import { createKalapurPortraitTexture } from './textures';
@@ -63,12 +63,14 @@ export class PlayerController {
   private smoothedFeetY = 0;
   private lastColliders: THREE.Box3[] = [];
   private lastInteractives: InteractiveObject[] = [];
+  private isPaused = false;
 
   // Bound handlers for clean disposal
   private onKeyDownHandler!: (e: KeyboardEvent) => void;
   private onKeyUpHandler!: (e: KeyboardEvent) => void;
   private onMouseMoveHandler!: (e: MouseEvent) => void;
   private onPointerLockChangeHandler!: () => void;
+  private onBlurHandler!: () => void;
   private onDomClickHandler!: () => void;
   private onDomContextMenuHandler!: (e: MouseEvent) => void;
 
@@ -138,6 +140,29 @@ export class PlayerController {
     gameState.onTouchJump = () => {
       this.jump();
     };
+  }
+
+  public setPaused(paused: boolean) {
+    this.isPaused = paused;
+    if (paused) {
+      this.keys = {};
+      this.touchMove.x = 0;
+      this.touchMove.z = 0;
+      this.touchLook.x = 0;
+      this.touchLook.y = 0;
+      this.isMoving = false;
+      gameState.isSprinting = false;
+      gameState.touchSprint = false;
+    }
+  }
+
+  private isGameplayBlocked(): boolean {
+    return (
+      this.isPaused ||
+      gameState.isGameOver ||
+      gameState.isVictory ||
+      gameState.isDayTransitioning
+    );
   }
 
   private canStandUp(colliders: THREE.Box3[], interactives: InteractiveObject[]): boolean {
@@ -255,11 +280,9 @@ export class PlayerController {
 
   public jump() {
     if (
+      this.isGameplayBlocked() ||
       gameState.isHiding !== null ||
-      !this.isGrounded ||
-      gameState.isDayTransitioning ||
-      gameState.isGameOver ||
-      gameState.isVictory
+      !this.isGrounded
     ) {
       return;
     }
@@ -277,6 +300,7 @@ export class PlayerController {
   }
 
   public throwDecoy() {
+    if (this.isGameplayBlocked()) return;
     if (gameState.isHiding !== null) {
       gameState.showSubtitle('Step out of hiding before throwing a Decoy Lota!');
       return;
@@ -301,6 +325,7 @@ export class PlayerController {
   }
 
   public useStunFlash() {
+    if (this.isGameplayBlocked()) return;
     if (gameState.isHiding !== null) {
       gameState.showSubtitle('Step out of hiding before scattering Sacred Vibhuti!');
       return;
@@ -326,6 +351,7 @@ export class PlayerController {
   }
 
   public reloadBattery() {
+    if (this.isGameplayBlocked()) return;
     if (gameState.useSpareBattery()) {
       this.flashlight.visible = true;
       this.flashlightBulb.visible = true;
@@ -341,26 +367,47 @@ export class PlayerController {
 
   private setupListeners(domElement: HTMLElement) {
     this.onKeyDownHandler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (this.isGameplayBlocked() || gameState.activeDiaryNote !== null) {
+        return;
+      }
+
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        gameState.showBlueprintMap = !gameState.showBlueprintMap;
+        gameState.notify();
+        return;
+      }
+
+      if (gameState.showBlueprintMap) {
+        return;
+      }
+
       this.keys[e.code] = true;
 
-      if (e.code === 'KeyF') {
+      if (e.code === 'KeyF' && !e.repeat) {
         this.toggleFlashlight();
       }
-      if (e.code === 'KeyR') {
+      if (e.code === 'KeyR' && !e.repeat) {
         this.reloadBattery();
       }
-      if (e.code === 'KeyQ') {
+      if (e.code === 'KeyQ' && !e.repeat) {
         this.throwDecoy();
       }
       if (e.code === 'KeyG' && !e.repeat) {
         this.useStunFlash();
       }
-      if (e.code === 'Tab') {
-        e.preventDefault();
-        gameState.showBlueprintMap = !gameState.showBlueprintMap;
-        gameState.notify();
-      }
-      if (e.code === 'KeyC') {
+      if (e.code === 'KeyC' && !e.repeat) {
         if (gameState.isCrouching && !this.canStandUp(this.lastColliders, this.lastInteractives)) {
           gameState.showSubtitle('Low ceiling — move to an open spot before standing.');
           return;
@@ -368,7 +415,7 @@ export class PlayerController {
         gameState.isCrouching = !gameState.isCrouching;
         gameState.notify();
       }
-      if (e.code === 'KeyE') {
+      if (e.code === 'KeyE' && !e.repeat) {
         this.handleInteraction();
       }
       if (e.code === 'Space' && !e.repeat) {
@@ -381,17 +428,37 @@ export class PlayerController {
       this.keys[e.code] = false;
     };
 
+    this.onBlurHandler = () => {
+      this.keys = {};
+      gameState.isSprinting = false;
+      gameState.touchSprint = false;
+    };
+
     this.onDomClickHandler = () => {
-      if (!this.isLocked && gameState.isHiding === null && !gameState.isTouchDevice) {
+      if (
+        !this.isGameplayBlocked() &&
+        gameState.activeDiaryNote === null &&
+        !gameState.showBlueprintMap &&
+        !this.isLocked &&
+        gameState.isHiding === null &&
+        !gameState.isTouchDevice
+      ) {
         domElement.requestPointerLock?.();
       }
     };
 
     this.onPointerLockChangeHandler = () => {
       this.isLocked = document.pointerLockElement === domElement;
+      if (!this.isLocked) {
+        this.keys = {};
+        gameState.isSprinting = false;
+      }
     };
 
     this.onMouseMoveHandler = (e: MouseEvent) => {
+      if (this.isGameplayBlocked() || gameState.activeDiaryNote !== null || gameState.showBlueprintMap) {
+        return;
+      }
       if (!this.isLocked && gameState.isHiding === null) return;
       const userSens = gameState.settings.mouseSensitivity || 0.85;
       const sens = 0.0021 * userSens;
@@ -410,11 +477,15 @@ export class PlayerController {
 
     this.onDomContextMenuHandler = (e: MouseEvent) => {
       e.preventDefault();
+      if (this.isGameplayBlocked() || gameState.activeDiaryNote !== null || gameState.showBlueprintMap) {
+        return;
+      }
       this.toggleFlashlight();
     };
 
     window.addEventListener('keydown', this.onKeyDownHandler);
     window.addEventListener('keyup', this.onKeyUpHandler);
+    window.addEventListener('blur', this.onBlurHandler);
     window.addEventListener('mousemove', this.onMouseMoveHandler);
     document.addEventListener('pointerlockchange', this.onPointerLockChangeHandler);
     domElement.addEventListener('click', this.onDomClickHandler);
@@ -424,6 +495,7 @@ export class PlayerController {
   public dispose() {
     window.removeEventListener('keydown', this.onKeyDownHandler);
     window.removeEventListener('keyup', this.onKeyUpHandler);
+    window.removeEventListener('blur', this.onBlurHandler);
     window.removeEventListener('mousemove', this.onMouseMoveHandler);
     document.removeEventListener('pointerlockchange', this.onPointerLockChangeHandler);
     this.domElement.removeEventListener('click', this.onDomClickHandler);
@@ -431,6 +503,7 @@ export class PlayerController {
   }
 
   public toggleFlashlight() {
+    if (this.isGameplayBlocked()) return;
     if (gameState.flashlightBattery <= 0) {
       soundManager.playFlashlightClick(false);
       gameState.showSubtitle('Flashlight battery is dead!');
@@ -789,6 +862,8 @@ export class PlayerController {
   }
 
   public handleInteraction() {
+    if (this.isGameplayBlocked()) return;
+
     // If player is currently hiding, pressing E unhides them!
     if (gameState.isHiding !== null) {
       soundManager.playHidingAction(false);
@@ -975,14 +1050,12 @@ export class PlayerController {
       }
 
       case 'diary': {
-        import('./gameState').then(({ DIARY_LORE }) => {
-          gameState.activeDiaryNote = DIARY_LORE[item.id] || null;
-          if (!gameState.diariesRead.includes(item.id)) {
-            gameState.diariesRead.push(item.id);
-          }
-          soundManager.playItemPickup();
-          gameState.notify();
-        });
+        gameState.activeDiaryNote = DIARY_LORE[item.id] || null;
+        if (!gameState.diariesRead.includes(item.id)) {
+          gameState.diariesRead.push(item.id);
+        }
+        soundManager.playItemPickup();
+        gameState.notify();
         break;
       }
 

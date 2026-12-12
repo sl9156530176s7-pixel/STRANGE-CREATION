@@ -8,6 +8,7 @@ import { LandingPage } from './components/LandingPage';
 import { PWAInstallModal, PWAInstallTargetApp } from './components/PWAInstallModal';
 import { RateUsModal, loadSavedRating, SavedPlayerRating } from './components/RateUsModal';
 import { OwnerDashboardModal, DashboardTab } from './components/OwnerDashboardModal';
+import { NotFoundView } from './components/NotFoundView';
 import { AppSplashLoader } from './components/AppSplashLoader';
 import { GameErrorBoundary } from './components/GameErrorBoundary';
 import { usePWA, detectIsStandalone } from './hooks/usePWA';
@@ -39,9 +40,53 @@ import {
   loadCachedStudioAppsConfig,
   subscribeStudioAppsConfig,
 } from './services/studioCatalogService';
+import {
+  AnnouncementsConfig,
+  loadCachedAnnouncementsConfig,
+  subscribeAnnouncementsConfig,
+} from './services/communityService';
 import { gameState } from './game/gameState';
 import { soundManager } from './audio/SoundManager';
 import { InteractiveObject } from './game/houseGeometry';
+
+function getResolvedBasePath(): string {
+  const rawBase = import.meta.env.BASE_URL || '/';
+  if (!rawBase.startsWith('.')) {
+    return rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  }
+  if (typeof window !== 'undefined') {
+    const pathname = window.location.pathname || '/';
+    if (pathname === '/STRANGE-CREATION-installer') {
+      return '/STRANGE-CREATION-installer/';
+    }
+    try {
+      const resolved = new URL('.', window.location.href).pathname;
+      return resolved.endsWith('/') ? resolved : `${resolved}/`;
+    } catch {
+      return '/';
+    }
+  }
+  return '/';
+}
+
+function checkIsNotFoundPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname || '/';
+  const resolvedBase = getResolvedBasePath();
+  const cleanResolvedBase = resolvedBase.endsWith('/') ? resolvedBase.slice(0, -1) : resolvedBase;
+  const allowedPaths = new Set([
+    '/',
+    '/index.html',
+    '/STRANGE-CREATION-installer',
+    '/STRANGE-CREATION-installer/',
+    '/STRANGE-CREATION-installer/index.html',
+    resolvedBase,
+    `${resolvedBase}index.html`,
+    cleanResolvedBase || '/',
+    `${cleanResolvedBase}/index.html`,
+  ]);
+  return !allowedPaths.has(pathname);
+}
 
 const GameCanvas = lazy(() =>
   import('./components/GameCanvas').then((m) => ({ default: m.GameCanvas }))
@@ -61,7 +106,7 @@ export default function App() {
   const [showOwnerDashboard, setShowOwnerDashboard] = useState<boolean>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('owner') === '1'
   );
-  const [ownerDashboardTab, setOwnerDashboardTab] = useState<DashboardTab>('live');
+  const [ownerDashboardTab, setOwnerDashboardTab] = useState<DashboardTab>('downloads');
   const [savedRating, setSavedRating] = useState<SavedPlayerRating | null>(() => loadSavedRating());
   const [hasSave, setHasSave] = useState<boolean>(() => gameState.hasSave());
   const [liked, setLiked] = useState<boolean>(() => getLocalLiked());
@@ -73,6 +118,12 @@ export default function App() {
   const [showcaseConfig, setShowcaseConfig] = useState<ShowcaseConfig>(() => loadCachedShowcaseConfig());
   const [studioAppsConfig, setStudioAppsConfig] = useState<StudioAppsConfig>(() =>
     loadCachedStudioAppsConfig()
+  );
+  const [announcementsConfig, setAnnouncementsConfig] = useState<AnnouncementsConfig>(() =>
+    loadCachedAnnouncementsConfig()
+  );
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(() =>
+    detectIsStandalone() ? false : checkIsNotFoundPath()
   );
 
   const {
@@ -90,9 +141,18 @@ export default function App() {
     applyUpdate,
   } = usePWA();
 
+  const killEventRef = React.useRef(killEvent);
+  killEventRef.current = killEvent;
+
   useEffect(() => {
     const rootEl = document.getElementById('root');
     if (rootEl) rootEl.dataset.kalapurMounted = '1';
+    soundManager.setVolumes(
+      gameState.settings.masterVolume,
+      gameState.settings.musicVolume,
+      gameState.settings.sfxVolume
+    );
+    soundManager.setSongEnabled(gameState.settings.songEnabled);
   }, []);
 
 
@@ -136,10 +196,17 @@ export default function App() {
         // Silently retain cached default if offline or unreachable
       }
     );
+    const unsubAnnouncements = subscribeAnnouncementsConfig(
+      (cfg) => setAnnouncementsConfig(cfg),
+      () => {
+        // Silently retain cached default if offline or unreachable
+      }
+    );
     return () => {
       unsubAds();
       unsubShowcase();
       unsubStudioApps();
+      unsubAnnouncements();
     };
   }, [mode, isOnline]);
 
@@ -191,8 +258,28 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
+        if (
+          killEventRef.current ||
+          gameState.isDayTransitioning ||
+          gameState.isGameOver ||
+          gameState.isVictory
+        ) {
+          return;
+        }
         setMode((prev) => {
-          if (prev === 'playing') return 'paused';
+          if (prev === 'playing') {
+            if (gameState.activeDiaryNote) {
+              gameState.activeDiaryNote = null;
+              gameState.notify();
+              return prev;
+            }
+            if (gameState.showBlueprintMap) {
+              gameState.showBlueprintMap = false;
+              gameState.notify();
+              return prev;
+            }
+            return 'paused';
+          }
           if (prev === 'paused') return 'playing';
           return prev;
         });
@@ -319,9 +406,22 @@ export default function App() {
   }, [promptNativeInstall]);
 
   const handleInstallAppTarget = useCallback((target: PWAInstallTargetApp) => {
+    void recordInstallEvent('install_guide_opened', savedRating?.playerTag || getLocalPlayerTag());
     setInstallTargetApp(target);
     setShowInstallModal(true);
-  }, []);
+  }, [savedRating?.playerTag]);
+
+  if (isNotFoundRoute) {
+    return (
+      <NotFoundView
+        onReturnHome={() => {
+          const homeUrl = getResolvedBasePath();
+          window.history.replaceState({}, '', homeUrl);
+          setIsNotFoundRoute(false);
+        }}
+      />
+    );
+  }
 
   if (mode === 'landing') {
     return (
@@ -351,7 +451,11 @@ export default function App() {
           onToggleLike={() => void handleToggleLike()}
           siteStats={siteStats}
           onOpenOwnerDashboard={() => {
-            setOwnerDashboardTab('live');
+            setOwnerDashboardTab('downloads');
+            setShowOwnerDashboard(true);
+          }}
+          onOpenDownloaders={() => {
+            setOwnerDashboardTab('downloads');
             setShowOwnerDashboard(true);
           }}
           onOpenTrailerBioEditor={() => {
@@ -365,6 +469,7 @@ export default function App() {
           monetizationConfig={monetizationConfig}
           showcaseConfig={showcaseConfig}
           studioApps={studioAppsConfig.apps}
+          announcements={announcementsConfig.items}
         />
         <PWAInstallModal
           open={showInstallModal}
@@ -398,7 +503,7 @@ export default function App() {
         {mode !== 'intro' && (
           <Suspense fallback={<AppSplashLoader />}>
             <GameCanvas
-              mode={mode === 'paused' ? 'playing' : mode}
+              mode={mode}
               sessionKey={sessionKey}
               isContinueSession={isContinueSession}
               onCatchPlayer={handleCatchPlayer}
@@ -440,10 +545,17 @@ export default function App() {
         {mode === 'playing' && (
           <HUD
             currentInteractive={currentInteractive}
-            onPause={() => setMode('paused')}
+            onPause={() => {
+              if (killEvent || gameState.isDayTransitioning || gameState.isGameOver || gameState.isVictory) {
+                return;
+              }
+              setMode('paused');
+            }}
             onPlayAgain={handleStartPlay}
             onMainMenu={() => {
               setKillEvent(null);
+              soundManager.setHeartbeatRate(70, false);
+              soundManager.stopTatyaVoiceChant();
               soundManager.setMusicMood('menu');
               soundManager.stopTatyaTrack();
               setMode('menu');
@@ -458,6 +570,8 @@ export default function App() {
             onSave={handleSaveProgress}
             onMainMenu={() => {
               setKillEvent(null);
+              soundManager.setHeartbeatRate(70, false);
+              soundManager.stopTatyaVoiceChant();
               soundManager.setMusicMood('menu');
               soundManager.stopTatyaTrack();
               setMode('menu');
@@ -470,7 +584,10 @@ export default function App() {
           <CinematicEnding
             onRestart={handleStartPlay}
             onMainMenu={() => {
+              soundManager.setHeartbeatRate(70, false);
+              soundManager.stopTatyaVoiceChant();
               soundManager.setMusicMood('menu');
+              soundManager.stopTatyaTrack();
               setMode('menu');
             }}
           />
@@ -591,7 +708,13 @@ export default function App() {
         <PWAInstallModal
           open={showInstallModal}
           isIOS={isIOS}
-          onClose={() => setShowInstallModal(false)}
+          canPromptInstall={canPromptInstall}
+          onTriggerNativeInstall={() => void handleInstallClick()}
+          targetApp={installTargetApp}
+          onClose={() => {
+            setShowInstallModal(false);
+            setInstallTargetApp(null);
+          }}
         />
         <RateUsModal
           open={showRateModal}

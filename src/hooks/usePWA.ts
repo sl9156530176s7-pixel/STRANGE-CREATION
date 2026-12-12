@@ -37,6 +37,26 @@ export function detectIsIOS(): boolean {
   return iOSDevice || iPadOS;
 }
 
+function getAppBasePath(): string {
+  const raw = import.meta.env.BASE_URL || './';
+  if (!raw.startsWith('.')) {
+    return raw.endsWith('/') ? raw : `${raw}/`;
+  }
+  if (typeof window !== 'undefined') {
+    const pathname = window.location.pathname || '/';
+    if (pathname === '/STRANGE-CREATION-installer') {
+      return '/STRANGE-CREATION-installer/';
+    }
+    try {
+      const resolved = new URL('.', window.location.href).pathname;
+      return resolved.endsWith('/') ? resolved : `${resolved}/`;
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
 export function usePWA() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => detectIsStandalone());
@@ -79,7 +99,8 @@ export function usePWA() {
 
       // 2. Fetch uncached version.json when online
       if (navigator.onLine) {
-        const res = await fetch(`${import.meta.env.BASE_URL}version.json?ts=${Date.now()}`, {
+        const base = getAppBasePath();
+        const res = await fetch(`${base}version.json?ts=${Date.now()}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' },
         });
@@ -155,7 +176,7 @@ export function usePWA() {
     if ('serviceWorker' in navigator) {
       const registerSW = async () => {
         try {
-          const base = import.meta.env.BASE_URL || './';
+          const base = getAppBasePath();
           const reg = await navigator.serviceWorker.register(`${base}service-worker.js`, {
             scope: base,
           });

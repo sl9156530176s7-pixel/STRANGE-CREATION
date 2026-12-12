@@ -346,7 +346,7 @@
     },
     "StudioAppsConfig": {
       "title": "StudioAppsConfig",
-      "description": "Owner-managed Strange Creation catalog of games, AI apps, web tools, and PWA install/download links.",
+      "description": "Owner-managed Strange Creation catalog of games, AI apps, websites, experimental projects, thumbnails, features, statuses, and PWA links.",
       "type": "object",
       "properties": {
         "apps": {
@@ -360,6 +360,91 @@
         }
       },
       "required": ["apps", "updatedAt"]
+    },
+    "AnnouncementsConfig": {
+      "title": "AnnouncementsConfig",
+      "description": "Owner-managed official Strange Creation announcements and upcoming launch notices.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Up to 8 studio announcements."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest announcements update."
+        }
+      },
+      "required": ["items", "updatedAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Public newsletter subscription record readable strictly by the verified studio owner.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "enum": ["strange-creation"],
+          "description": "Application identifier for scoped owner list queries."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Subscriber email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of subscription."
+        }
+      },
+      "required": ["appId", "email", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Visitor contact inquiry submitted via the Strange Creation Contact form, readable strictly by the verified studio owner.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "enum": ["strange-creation"],
+          "description": "Application identifier for scoped owner list queries."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sender name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Sender email address."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Inquiry subject."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000,
+          "description": "Message body."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of submission."
+        }
+      },
+      "required": ["appId", "name", "email", "subject", "message", "createdAt"]
     },
     "SiteStats": {
       "title": "SiteStats",
@@ -432,7 +517,19 @@
       "schema": {
         "$ref": "#/entities/MonetizationConfig"
       },
-      "description": "Publicly readable non-PII studio config (monetization, showcase, studioApps) writable strictly by the verified studio owner."
+      "description": "Publicly readable non-PII studio config (monetization, showcase, studioApps, announcements) writable strictly by the verified studio owner."
+    },
+    "/newsletterSubscribers/{subscriberId}": {
+      "schema": {
+        "$ref": "#/entities/NewsletterSubscriber"
+      },
+      "description": "Newsletter subscriber emails writable publicly with strict validation and readable strictly by the verified studio owner."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ContactMessage"
+      },
+      "description": "Visitor contact form inquiries writable publicly with strict validation and readable strictly by the verified studio owner."
     },
     "/siteStats/{statId}": {
       "schema": {
