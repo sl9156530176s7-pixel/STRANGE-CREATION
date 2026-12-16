@@ -634,12 +634,21 @@ class SoundManager {
 
   // --- Authentic User-Uploaded Horror Song Track ("Count the Doors") ---
   private tatyaSubDrone: OscillatorNode[] = [];
+  private resumeSongGestureHandler: (() => void) | null = null;
+
+  private clearResumeSongGestureListener() {
+    if (!this.resumeSongGestureHandler) return;
+    window.removeEventListener('click', this.resumeSongGestureHandler);
+    window.removeEventListener('keydown', this.resumeSongGestureHandler);
+    window.removeEventListener('touchstart', this.resumeSongGestureHandler);
+    this.resumeSongGestureHandler = null;
+  }
 
   public startSongTrack() {
-    this.init();
     if (!this.isSongEnabled) {
       return;
     }
+    this.init();
 
     // Start procedural demonic sub-bass dread drone (38Hz + 57Hz tritone)
     if (this.ctx && this.musicGain && this.tatyaSubDrone.length === 0) {
@@ -682,15 +691,15 @@ class SoundManager {
         ? 0
         : Math.max(0, Math.min(1, this.masterVolume * this.musicVolume * this.songCurrentVol));
       this.songAudio.play().catch(() => {
-        // Autoplay policy fallback: resume upon first user interaction
+        this.clearResumeSongGestureListener();
+        // Autoplay policy fallback: resume upon first user interaction inside the game
         const resumeOnFirstGesture = () => {
           if (this.isSongEnabled && this.songAudio && this.songAudio.paused) {
             this.songAudio.play().catch(() => {});
           }
-          window.removeEventListener('click', resumeOnFirstGesture);
-          window.removeEventListener('keydown', resumeOnFirstGesture);
-          window.removeEventListener('touchstart', resumeOnFirstGesture);
+          this.clearResumeSongGestureListener();
         };
+        this.resumeSongGestureHandler = resumeOnFirstGesture;
         window.addEventListener('click', resumeOnFirstGesture);
         window.addEventListener('keydown', resumeOnFirstGesture);
         window.addEventListener('touchstart', resumeOnFirstGesture);
@@ -701,6 +710,7 @@ class SoundManager {
   }
 
   public stopSongTrack() {
+    this.clearResumeSongGestureListener();
     this.tatyaSubDrone.forEach((osc) => {
       try {
         osc.stop();
@@ -718,6 +728,7 @@ class SoundManager {
   }
 
   public pauseSongTrack() {
+    this.clearResumeSongGestureListener();
     this.tatyaSubDrone.forEach((osc) => {
       try {
         osc.stop();
@@ -730,6 +741,23 @@ class SoundManager {
 
     if (this.songAudio) {
       this.songAudio.pause();
+    }
+  }
+
+  public syncSongSetting(enabled: boolean) {
+    this.isSongEnabled = enabled;
+    if (!enabled) {
+      this.stopSongTrack();
+    }
+  }
+
+  public stopWebsiteAudio() {
+    this.stopSongTrack();
+    this.stopTatyaVoiceChant();
+    this.setHeartbeatRate(70, false);
+    this.setMusicMood('none');
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
     }
   }
 

@@ -152,7 +152,7 @@ export default function App() {
       gameState.settings.musicVolume,
       gameState.settings.sfxVolume
     );
-    soundManager.setSongEnabled(gameState.settings.songEnabled);
+    soundManager.syncSongSetting(gameState.settings.songEnabled);
   }, []);
 
 
@@ -160,6 +160,7 @@ export default function App() {
   useEffect(() => {
     if (mode === 'landing') {
       document.body.classList.remove('overflow-hidden', 'touch-none', 'select-none');
+      soundManager.stopWebsiteAudio();
     } else {
       document.body.classList.add('overflow-hidden', 'touch-none', 'select-none');
     }
@@ -327,6 +328,8 @@ export default function App() {
 
   const handleStartPlay = useCallback(() => {
     requestLandscapeFullscreen();
+    soundManager.init();
+    soundManager.setSongEnabled(gameState.settings.songEnabled);
     gameState.resetGame();
     setKillEvent(null);
     setIsContinueSession(false);
@@ -342,6 +345,8 @@ export default function App() {
     requestLandscapeFullscreen();
     const saved = gameState.loadGame();
     if (saved) {
+      soundManager.init();
+      soundManager.setSongEnabled(gameState.settings.songEnabled);
       setKillEvent(null);
       setIsContinueSession(true);
       setSessionKey((k) => k + 1);
@@ -525,7 +530,7 @@ export default function App() {
             onContinue={handleContinue}
             onReplayIntro={handleReplayIntro}
             onBackToWebsite={() => {
-              soundManager.stopSongTrack();
+              soundManager.stopWebsiteAudio();
               setMode('landing');
             }}
             onInstallApp={!isInstalled && !isStandalone ? handleInstallClick : undefined}

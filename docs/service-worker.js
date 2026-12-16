@@ -93,7 +93,7 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "revision": "5ee6d2402b0a0c5fd0e14d09e1a5ec20"
   }, {
     "url": "index.html",
-    "revision": "cc49700d8ce35604aad08719e214d502"
+    "revision": "e95ae990e2b183fc20b5045744a9a197"
   }, {
     "url": "favicon.svg",
     "revision": "d8334d4ff07ed925f40135fc3ffcc00c"
@@ -167,13 +167,13 @@ define(['./workbox-02894ca7'], (function (workbox) { 'use strict';
     "url": "assets/kalapur_official_logo_1793628694332-B4d8jVKw.jpg",
     "revision": null
   }, {
-    "url": "assets/index-pbAsygXg.css",
+    "url": "assets/index-XkDq33wG.js",
     "revision": null
   }, {
-    "url": "assets/index-CDSH6V7I.js",
+    "url": "assets/index-CsKdHF1i.css",
     "revision": null
   }, {
-    "url": "assets/GameCanvas-CYPAAH-e.js",
+    "url": "assets/GameCanvas-BakixTjM.js",
     "revision": null
   }, {
     "url": "assets/aistudio/image_62e2902e.png",
